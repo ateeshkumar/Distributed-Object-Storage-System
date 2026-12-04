@@ -1,0 +1,28 @@
+﻿# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Node.js and Vite
+**/node_modules/
+**/dist/
+**/.vite/
+**/coverage/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Go build and test artifacts
+**/bin/
+*.exe
+*.test
+*.out
+coverage.html
+
+# Editor and operating system files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
