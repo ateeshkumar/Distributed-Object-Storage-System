@@ -2,7 +2,7 @@
 
 ObjectStore is a learning project for building an S3-inspired distributed object storage system. It has a React + TypeScript storage console styled with Tailwind CSS and a Go REST API backed by PostgreSQL, with separate local-disk storage nodes for replicated object chunks.
 
-> **Current status:** The backend includes registration/login, owner-scoped buckets, versioned objects, streamed uploads/downloads, byte ranges, resumable multipart uploads, SHA-256 chunk validation, replicated storage across three Docker nodes, node health/heartbeats, background repair, and metrics. The Compose stack runs PostgreSQL, the API, and three storage nodes.
+> **Current status:** The backend includes registration/login, owner-scoped buckets, versioned objects, streamed uploads/downloads, byte ranges, resumable multipart uploads, SHA-256 chunk validation, replicated storage across three Docker nodes, node health/heartbeats, background repair, and metrics. The Tailwind frontend supports bucket management and an object explorer for binary upload/download, metadata, checksums, prefix filtering, and deletion. The Compose stack runs PostgreSQL, the API, and three storage nodes.
 
 ## Project layout
 
@@ -15,7 +15,7 @@ ObjectStore is a learning project for building an S3-inspired distributed object
 └── Distributed_Object_Storage_Project_Roadmap.docx
 ```
 
-The backend API and storage-node executable are built from [Backend/Dockerfile](Backend/Dockerfile); [Backend/README.md](Backend/README.md) documents backend configuration and routes. The frontend follows the roadmap's `app`, `components`, `features`, `pages`, `hooks`, `services`, `store`, `types`, and `utils` structure. Its active screens are in `features/auth` and `pages/Buckets`; folders for future storage features are present with `.gitkeep` markers. See [Frontend/README.md](Frontend/README.md) for the source map. `CHAT_HISTORY.md` records implementation decisions and remaining work for future sessions.
+The backend API and storage-node executable are built from [Backend/Dockerfile](Backend/Dockerfile); [Backend/README.md](Backend/README.md) documents backend configuration and routes. The frontend follows the roadmap's `app`, `components`, `features`, `pages`, `hooks`, `services`, `store`, `types`, and `utils` structure. Its active screens are in `features/auth`, `pages/Buckets`, and `pages/Explorer`. See [Frontend/README.md](Frontend/README.md) for the source map. `CHAT_HISTORY.md` records implementation decisions and remaining work for future sessions.
 
 ## Prerequisites
 
@@ -145,12 +145,12 @@ npm.cmd install
 npm.cmd run dev
 ```
 
-Vite prints the local development URL in the terminal. The dev server proxies `/api/*` calls to the Go API at `http://localhost:8080`. The console supports registration, login, and authenticated bucket management.
+Vite prints the local development URL in the terminal. The dev server proxies `/api/*` calls to the Go API at `http://localhost:8080`. The console supports registration, login, bucket management, and object browsing, upload, download, metadata, checksum, and deletion workflows. Downloads stream to disk in browsers with the File System Access API; other browsers use a memory-buffered fallback.
 
-## Planned backend milestones
+## Planned next milestones
 
 1. Add API keys and bucket-level access policies.
-2. Add the frontend object explorer and multipart upload workflow.
+2. Add frontend multipart upload and resume controls using the existing multipart API.
 3. Add Prometheus/Grafana dashboards, load and failure testing, and benchmark documentation.
 
 See `Distributed_Object_Storage_Project_Roadmap.docx` for the full project blueprint and acceptance checklist.

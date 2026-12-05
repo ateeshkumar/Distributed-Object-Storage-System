@@ -1,4 +1,4 @@
-import type { AuthSession, Bucket, Passkey } from '../types/api'
+import type { AuthSession, Bucket, ObjectPage, Passkey, StoredObject } from '../types/api'
 import type { PasskeyCreationOptionsJSON, PasskeyRequestOptionsJSON, SerializedPasskeyCredential } from '../features/auth/webauthn'
 
 export class ApiError extends Error {
@@ -127,6 +127,165 @@ export function deleteBucket(token: string, id: string) {
     method: 'DELETE',
     token,
   })
+}
+
+export function getObjects(token: string, bucketID: string, options: { limit: number; offset: number; prefix?: string }) {
+  const query = new URLSearchParams({ limit: String(options.limit), offset: String(options.offset) })
+  if (options.prefix) query.set('prefix', options.prefix)
+  return request<ObjectPage>(`/api/v1/buckets/${encodeURIComponent(bucketID)}/objects?${query}`, { token })
+}
+
+export function getObjectMetadata(token: string, objectID: string) {
+  return request<StoredObject>(`/api/v1/objects/${encodeURIComponent(objectID)}`, { token })
+}
+
+export async function uploadObject(token: string, bucketID: string, key: string, file: File) {
+  const query = new URLSearchParams({ key })
+  const headers = new Headers({
+    Accept: 'application/json',
+    'Content-Type': file.type || 'application/octet-stream',
+    Authorization: `Bearer ${token}`,
+  })
+  const response = await fetch(`${apiBaseUrl}/api/v1/buckets/${encodeURIComponent(bucketID)}/objects?${query}`, {
+    method: 'POST',
+    headers,
+    body: file,
+  }).catch(() => {
+    throw new ApiError('Could not reach the API. Make sure the backend is running.', 0)
+  })
+
+  if (!response.ok) await throwResponseError(response)
+  return response.json() as Promise<StoredObject>
+}
+
+export function deleteObject(token: string, objectID: string) {
+  return request<void>(`/api/v1/objects/${encodeURIComponent(objectID)}`, {
+    method: 'DELETE',
+    token,
+  })
+}
+
+interface DownloadProgress {
+  loaded: number
+  total: number | null
+}
+
+interface DownloadResult {
+  checksum: string | null
+  size: number
+  streamedToDisk: boolean
+}
+
+interface WritableDownload {
+  write(chunk: Uint8Array): Promise<void>
+  close(): Promise<void>
+  abort?(): Promise<void>
+}
+
+interface SaveFileHandle {
+  createWritable(): Promise<WritableDownload>
+}
+
+interface SaveFilePickerWindow extends Window {
+  showSaveFilePicker?: (options: { suggestedName: string }) => Promise<SaveFileHandle>
+}
+
+export async function downloadObject(
+  token: string,
+  objectID: string,
+  filename: string,
+  onProgress: (progress: DownloadProgress) => void,
+): Promise<DownloadResult> {
+  const picker = (window as SaveFilePickerWindow).showSaveFilePicker
+  // Start the save dialog while the click still has browser user activation.
+  const saveHandle = picker?.({ suggestedName: filename }).then(
+    (handle) => ({ handle }),
+    (error: unknown) => ({ error }),
+  )
+  const response = await fetch(`${apiBaseUrl}/api/v1/objects/${encodeURIComponent(objectID)}/download`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/octet-stream' },
+  }).catch(() => {
+    throw new ApiError('Could not reach the API. Make sure the backend is running.', 0)
+  })
+
+  if (!response.ok) await throwResponseError(response)
+
+  const contentLength = response.headers.get('Content-Length')
+  const totalHeader = contentLength === null ? Number.NaN : Number(contentLength)
+  const total = Number.isFinite(totalHeader) && totalHeader >= 0 ? totalHeader : null
+  const checksum = response.headers.get('X-Checksum-SHA256')
+  const reader = response.body?.getReader()
+
+  if (saveHandle && reader) {
+    const selection = await saveHandle
+    if (!('handle' in selection)) {
+      await reader.cancel().catch(() => undefined)
+      throw selection.error
+    }
+    const handle = selection.handle
+    let writable: WritableDownload | undefined
+    let loaded = 0
+    try {
+      writable = await handle.createWritable()
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        await writable.write(value)
+        loaded += value.byteLength
+        onProgress({ loaded, total })
+      }
+      await writable.close()
+      return { checksum, size: loaded, streamedToDisk: true }
+    } catch (error) {
+      await reader.cancel().catch(() => undefined)
+      if (writable?.abort) await writable.abort().catch(() => undefined)
+      throw error
+    }
+  }
+
+  const chunks: Uint8Array[] = []
+  let loaded = 0
+  if (reader) {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      chunks.push(value)
+      loaded += value.byteLength
+      onProgress({ loaded, total })
+    }
+  } else {
+    const value = new Uint8Array(await response.arrayBuffer())
+    chunks.push(value)
+    loaded = value.byteLength
+    onProgress({ loaded, total })
+  }
+
+  const blobParts = chunks.map((chunk) => new Uint8Array(chunk).buffer as ArrayBuffer)
+  const blob = new Blob(blobParts, { type: response.headers.get('Content-Type') || 'application/octet-stream' })
+  const objectURL = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = objectURL
+  link.download = filename
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(objectURL), 1000)
+  return { checksum, size: loaded, streamedToDisk: false }
+}
+
+async function throwResponseError(response: Response): Promise<never> {
+  const responseText = await response.text()
+  let payload: unknown
+  if (responseText) {
+    try {
+      payload = JSON.parse(responseText)
+    } catch {
+      payload = undefined
+    }
+  }
+  const message =
+    typeof payload === 'object' && payload !== null && 'error' in payload && typeof payload.error === 'string'
+      ? payload.error
+      : `Request failed with status ${response.status}`
+  throw new ApiError(message, response.status)
 }
 
 export function checkReadiness() {

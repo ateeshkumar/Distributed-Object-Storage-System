@@ -4,6 +4,7 @@ import { ApiError, checkReadiness, createBucket, deleteBucket, getBuckets } from
 import type { AuthSession, Bucket } from '../../types/api'
 import { Icon } from '../../components/ui/Icon'
 import { PasskeySettings } from '../../features/auth/PasskeySettings'
+import ExplorerPage from '../Explorer/ExplorerPage'
 import { Brand } from '../../components/layout/Brand'
 import { BucketLoading, BucketRow, EmptyBuckets, StatCard } from '../../components/storage/BucketList'
 import { connectionLabel, errorMessage, expireSessionIfNeeded, formatBytes, isValidBucketName } from '../../utils/format'
@@ -25,6 +26,7 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
   const [showCreate, setShowCreate] = useState(false)
   const [bucketToDelete, setBucketToDelete] = useState<Bucket | null>(null)
   const [showPasskeys, setShowPasskeys] = useState(false)
+  const [selectedBucket, setSelectedBucket] = useState<Bucket | null>(null)
 
   const token = session.access_token
 
@@ -293,7 +295,7 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
               ) : filteredBuckets.length > 0 ? (
                 <div className="divide-y divide-[#edf1ee]">
                   {filteredBuckets.map((bucket) => (
-                    <BucketRow key={bucket.id} bucket={bucket} onDelete={() => setBucketToDelete(bucket)} />
+                    <BucketRow key={bucket.id} bucket={bucket} onDelete={() => setBucketToDelete(bucket)} onOpen={() => setSelectedBucket(bucket)} />
                   ))}
                 </div>
               ) : search ? (
@@ -328,6 +330,7 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
         />
       )}
       {showPasskeys && <PasskeySettings token={token} onClose={() => setShowPasskeys(false)} />}
+      {selectedBucket && <ExplorerPage bucket={selectedBucket} session={session} onClose={() => setSelectedBucket(null)} onSignOut={onSignOut} />}
     </div>
   )
 }

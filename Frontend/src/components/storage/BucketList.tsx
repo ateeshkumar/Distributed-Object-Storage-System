@@ -2,18 +2,22 @@ import type { Bucket } from '../../types/api'
 import { Icon } from '../ui/Icon'
 import { formatBytes, formatDate } from '../../utils/format'
 
-export function BucketRow({ bucket, onDelete }: { bucket: Bucket; onDelete: () => void }) {
+export function BucketRow({ bucket, onDelete, onOpen }: { bucket: Bucket; onDelete: () => void; onOpen: () => void }) {
   return (
     <div className="grid gap-3 px-4 py-4 transition hover:bg-[#fbfdfb] sm:px-6 md:grid-cols-[minmax(240px,1.6fr)_minmax(130px,0.8fr)_minmax(145px,0.9fr)_minmax(130px,0.8fr)_52px] md:items-center md:gap-4">
-      <div className="flex min-w-0 items-center gap-3">
+      <button type="button" onClick={onOpen} className="group flex min-w-0 items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#167b62]">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eaf4ed] text-[#37866b]">
           <Icon name="folder" className="size-[18px]" />
         </span>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-[#2b4035]">{bucket.name}</p>
-          <p className="mt-1 text-[11px] text-[#9aa69f] md:hidden">Created {formatDate(bucket.created_at)}</p>
-        </div>
-      </div>
+        <span className="min-w-0">
+          <span className="flex items-center gap-2">
+            <span className="truncate text-sm font-semibold text-[#2b4035] transition group-hover:text-[#167b62]">{bucket.name}</span>
+            <Icon name="arrow-right" className="size-3.5 shrink-0 text-[#a1b0a7]" />
+          </span>
+          <span className="mt-1 block text-[11px] text-[#9aa69f] md:hidden">Created {formatDate(bucket.created_at)}</span>
+          <span className="mt-1 hidden text-[11px] text-[#92a096] md:block">Open objects</span>
+        </span>
+      </button>
       <div className="flex items-center justify-between text-xs text-[#67786f] md:block">
         <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#a1aca6] md:hidden">Quota</span>
         <span>{bucket.quota_bytes === null ? 'No limit' : formatBytes(bucket.quota_bytes)}</span>

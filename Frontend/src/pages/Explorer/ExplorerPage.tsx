@@ -1,0 +1,526 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import { Icon } from '../../components/ui/Icon'
+import { ChecksumValue } from '../../features/objects/ChecksumValue'
+import { ApiError, deleteObject, downloadObject, getObjectMetadata, getObjects, uploadObject } from '../../services/api'
+import type { AuthSession, Bucket, ObjectPage, StoredObject } from '../../types/api'
+import { errorMessage, expireSessionIfNeeded, formatBytes, formatDate } from '../../utils/format'
+
+const pageSize = 50
+
+type Notice = { tone: 'success' | 'error'; message: string } | null
+type TransferProgress = { objectID: string; loaded: number; total: number | null }
+
+interface ExplorerPageProps {
+  bucket: Bucket
+  session: AuthSession
+  onClose: () => void
+  onSignOut: () => void
+}
+
+export default function ExplorerPage({ bucket, session, onClose, onSignOut }: ExplorerPageProps) {
+  const [page, setPage] = useState<ObjectPage | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [notice, setNotice] = useState<Notice>(null)
+  const [prefixInput, setPrefixInput] = useState('')
+  const [prefix, setPrefix] = useState('')
+  const [offset, setOffset] = useState(0)
+  const [refreshID, setRefreshID] = useState(0)
+  const [showUpload, setShowUpload] = useState(false)
+  const [selectedObject, setSelectedObject] = useState<StoredObject | null>(null)
+  const [objectToDelete, setObjectToDelete] = useState<StoredObject | null>(null)
+  const [deleteError, setDeleteError] = useState('')
+  const [deletingID, setDeletingID] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const [downloadProgress, setDownloadProgress] = useState<TransferProgress | null>(null)
+
+  useEffect(() => {
+    let active = true
+    setIsLoading(true)
+    getObjects(session.access_token, bucket.id, { limit: pageSize, offset, prefix })
+      .then((result) => {
+        if (!active) return
+        if (result.objects.length === 0 && offset > 0) {
+          setOffset(Math.max(0, offset - pageSize))
+          return
+        }
+        setPage(result)
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        if (error instanceof ApiError && error.status === 401) {
+          onSignOut()
+          return
+        }
+        setNotice({ tone: 'error', message: errorMessage(error) })
+      })
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [session.access_token, bucket.id, offset, prefix, refreshID, onSignOut])
+
+  useEffect(() => {
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [onClose])
+
+  function handleRequestError(error: unknown) {
+    expireSessionIfNeeded(error, onSignOut)
+    if (!(error instanceof ApiError && error.status === 401)) {
+      setNotice({ tone: 'error', message: errorMessage(error) })
+    }
+  }
+
+  function submitPrefix(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setPrefix(prefixInput)
+    setOffset(0)
+    setRefreshID((value) => value + 1)
+  }
+
+  async function handleUpload(file: File, key: string) {
+    setUploading(true)
+    setNotice(null)
+    try {
+      const created = await uploadObject(session.access_token, bucket.id, key, file)
+      setShowUpload(false)
+      setPrefix('')
+      setPrefixInput('')
+      setOffset(0)
+      setRefreshID((value) => value + 1)
+      setNotice({ tone: 'success', message: `Uploaded “${created.key}”. SHA-256: ${created.checksum_sha256}` })
+    } catch (error) {
+      handleRequestError(error)
+      throw error
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  async function handleDelete() {
+    if (!objectToDelete) return
+    setDeletingID(objectToDelete.id)
+    setDeleteError('')
+    setNotice(null)
+    try {
+      await deleteObject(session.access_token, objectToDelete.id)
+      setNotice({ tone: 'success', message: `Deleted “${objectToDelete.key}”.` })
+      setObjectToDelete(null)
+      setRefreshID((value) => value + 1)
+    } catch (error) {
+      expireSessionIfNeeded(error, onSignOut)
+      if (!(error instanceof ApiError && error.status === 401)) setDeleteError(errorMessage(error))
+    } finally {
+      setDeletingID(null)
+    }
+  }
+
+  async function handleDownload(object: StoredObject) {
+    setDownloadProgress({ objectID: object.id, loaded: 0, total: object.size_bytes })
+    setNotice(null)
+    try {
+      const filename = object.key.split('/').filter(Boolean).at(-1) || object.key || 'object-download'
+      const result = await downloadObject(session.access_token, object.id, filename, ({ loaded, total }) => {
+        setDownloadProgress({ objectID: object.id, loaded, total })
+      })
+      const mode = result.streamedToDisk ? 'streamed to disk' : 'saved with the browser fallback'
+      setNotice({ tone: 'success', message: `Downloaded “${object.key}” (${mode}). SHA-256: ${result.checksum ?? object.checksum_sha256}` })
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) handleRequestError(error)
+    } finally {
+      setDownloadProgress(null)
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-[#102720]/55 p-0 backdrop-blur-sm sm:p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="explorer-title"
+        className="mx-auto flex h-full w-full max-w-[1440px] flex-col overflow-hidden bg-[#f4f7f5] shadow-2xl sm:rounded-[26px]"
+      >
+        <header className="flex min-h-[76px] items-center justify-between border-b border-[#e1e9e3] bg-white px-4 sm:px-7">
+          <div className="flex min-w-0 items-center gap-3">
+            <button type="button" onClick={onClose} className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[#63766c] transition hover:bg-[#f0f5f1] hover:text-[#183b2e]" aria-label="Back to buckets">
+              <Icon name="arrow-left" className="size-4" />
+            </button>
+            <span className="hidden h-7 w-px bg-[#e6ece7] sm:block" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-[11px] text-[#91a098]">
+                <span className="hidden sm:inline">Buckets</span>
+                <span className="hidden sm:inline">/</span>
+                <span className="truncate font-medium text-[#61746a]">{bucket.name}</span>
+              </div>
+              <h1 id="explorer-title" className="truncate text-base font-semibold tracking-[-0.02em] text-[#1d382c] sm:text-lg">Object explorer</h1>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setRefreshID((value) => value + 1)}
+              disabled={isLoading}
+              className="flex size-10 items-center justify-center rounded-xl border border-[#e0e8e2] bg-white text-[#62766b] transition hover:border-[#b8d0c1] hover:text-[#167b62] disabled:opacity-50"
+              aria-label="Refresh objects"
+              title="Refresh objects"
+            >
+              <Icon name="refresh" className={`size-4 ${isLoading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowUpload(true)}
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#167b62] px-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#116b55] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#167b62] sm:px-4"
+            >
+              <Icon name="upload" className="size-4" />
+              <span className="hidden sm:inline">Upload object</span>
+              <span className="sm:hidden">Upload</span>
+            </button>
+            <button type="button" onClick={onClose} className="ml-1 hidden size-9 items-center justify-center rounded-lg text-[#819088] transition hover:bg-[#f2f5f3] hover:text-[#30483a] sm:flex" aria-label="Close explorer">
+              <Icon name="close" className="size-4" />
+            </button>
+          </div>
+        </header>
+
+        <main className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-7">
+          <div className="mx-auto max-w-[1280px]">
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <div>
+                <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#81958a]">
+                  <Icon name="database" className="size-3.5 text-[#39836a]" />
+                  Private bucket
+                </div>
+                <h2 className="break-all text-2xl font-semibold tracking-[-0.04em] text-[#1e3a2e] sm:text-[30px]">{bucket.name}</h2>
+                <p className="mt-1 text-sm text-[#819087]">Browse stored files, inspect integrity metadata, and manage object versions.</p>
+              </div>
+              <div className="flex items-center gap-2 rounded-xl border border-[#e0e9e2] bg-white px-3.5 py-2.5 text-xs text-[#75867d]">
+                <Icon name="shield" className="size-4 text-[#40866c]" />
+                <span>Replicas are checksum-verified by storage nodes</span>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-[#e2eae4] bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+              <form onSubmit={submitPrefix} className="flex min-w-0 flex-1 gap-2">
+                <label className="relative min-w-0 flex-1 sm:max-w-[440px]">
+                  <span className="sr-only">Filter by object key prefix</span>
+                  <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#9aa7a1]" />
+                  <input
+                    value={prefixInput}
+                    onChange={(event) => setPrefixInput(event.target.value)}
+                    placeholder="Filter by key prefix"
+                    className="h-10 w-full rounded-xl border border-[#e0e8e2] bg-[#fcfdfc] pl-9 pr-3 text-sm text-[#293f34] outline-none transition placeholder:text-[#a1ada6] focus:border-[#75ad92] focus:ring-4 focus:ring-[#198567]/10"
+                  />
+                </label>
+                <button type="submit" className="h-10 rounded-xl border border-[#dce7df] px-4 text-xs font-semibold text-[#557263] transition hover:bg-[#f4f8f5] hover:text-[#167b62]">Filter</button>
+              </form>
+              <div className="flex items-center justify-between gap-3 text-xs text-[#8a9891] sm:justify-end">
+                <span>{page ? `${page.objects.length} object${page.objects.length === 1 ? '' : 's'} on this page` : 'Object listing'}</span>
+                {prefix && <button type="button" onClick={() => { setPrefix(''); setPrefixInput(''); setOffset(0); }} className="font-semibold text-[#167b62] hover:text-[#105e4b]">Clear filter</button>}
+              </div>
+            </div>
+
+            {notice && (
+              <div role={notice.tone === 'error' ? 'alert' : 'status'} className={`mt-4 flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm ${notice.tone === 'error' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>
+                <Icon name={notice.tone === 'error' ? 'shield' : 'check'} className="mt-0.5 size-4 shrink-0" />
+                <span className="min-w-0 break-all">{notice.message}</span>
+                <button type="button" className="ml-auto rounded p-0.5 opacity-60 hover:opacity-100" onClick={() => setNotice(null)} aria-label="Dismiss message">
+                  <Icon name="close" className="size-4" />
+                </button>
+              </div>
+            )}
+
+            {downloadProgress && (
+              <div className="mt-4 rounded-xl border border-[#dce8df] bg-white px-4 py-3" role="status" aria-live="polite">
+                <div className="flex items-center justify-between gap-3 text-xs font-medium text-[#63776b]">
+                  <span className="truncate">Streaming download</span>
+                  <span className="shrink-0 tabular-nums">{formatBytes(downloadProgress.loaded)}{downloadProgress.total !== null ? ` / ${formatBytes(downloadProgress.total)}` : ''}</span>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#eaf0eb]">
+                  <div className="h-full rounded-full bg-[#24876b] transition-[width]" style={{ width: downloadProgress.total ? `${Math.min(100, (downloadProgress.loaded / downloadProgress.total) * 100)}%` : '35%' }} />
+                </div>
+              </div>
+            )}
+
+            <div className="mt-5 overflow-hidden rounded-2xl border border-[#e2eae4] bg-white shadow-[0_8px_28px_rgba(26,53,42,0.035)]">
+              <div className="hidden grid-cols-[minmax(220px,1.5fr)_minmax(150px,0.8fr)_110px_minmax(160px,1fr)_132px] gap-4 border-b border-[#edf1ee] bg-[#fbfcfb] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.13em] text-[#98a49e] lg:grid xl:px-6">
+                <span>Object key</span><span>Content type</span><span>Size</span><span>SHA-256 checksum</span><span className="text-right">Actions</span>
+              </div>
+              {isLoading ? (
+                <ObjectLoading />
+              ) : page?.objects.length ? (
+                <div className="divide-y divide-[#edf1ee]">
+                  {page.objects.map((object) => (
+                    <ObjectRow
+                      key={object.id}
+                      object={object}
+                      downloading={downloadProgress?.objectID === object.id}
+                      deleting={deletingID === object.id}
+                      onMetadata={() => setSelectedObject(object)}
+                      onDownload={() => void handleDownload(object)}
+                      onDelete={() => { setDeleteError(''); setObjectToDelete(object) }}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="px-6 py-16 text-center sm:py-20">
+                  <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[#eaf4ed] text-[#37866b]"><Icon name="file" className="size-6" /></span>
+                  <h3 className="mt-4 text-sm font-semibold text-[#34483e]">{prefix ? 'No objects match this prefix' : 'This bucket is empty'}</h3>
+                  <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-[#8b9992]">Upload a file to store it as a checksummed object. Large files are sent from the browser without JSON encoding.</p>
+                  <button type="button" onClick={() => setShowUpload(true)} className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-[#e5f2ea] px-4 text-sm font-semibold text-[#167b62] transition hover:bg-[#d9ecdf]">
+                    <Icon name="upload" className="size-4" /> Upload an object
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 flex flex-col gap-3 text-xs text-[#8b9992] sm:flex-row sm:items-center sm:justify-between">
+              <span>{page ? `Showing ${page.objects.length ? offset + 1 : 0}–${offset + page.objects.length}` : 'Object listing'}{prefix ? ` for prefix “${prefix}”` : ''}</span>
+              <div className="flex items-center justify-between gap-2 sm:justify-end">
+                <button type="button" disabled={offset === 0 || isLoading} onClick={() => setOffset((value) => Math.max(0, value - pageSize))} className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#dfe7e1] bg-white px-3 font-semibold text-[#62766b] transition hover:border-[#b8d0c1] disabled:cursor-not-allowed disabled:opacity-40">
+                  <Icon name="arrow-left" className="size-3.5" /> Previous
+                </button>
+                <span className="px-2 tabular-nums">Page {Math.floor(offset / pageSize) + 1}</span>
+                <button type="button" disabled={!page?.has_more || isLoading} onClick={() => setOffset((value) => value + pageSize)} className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#dfe7e1] bg-white px-3 font-semibold text-[#62766b] transition hover:border-[#b8d0c1] disabled:cursor-not-allowed disabled:opacity-40">
+                  Next <Icon name="arrow-right" className="size-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </main>
+      </section>
+
+      {showUpload && <UploadDialog isUploading={uploading} onClose={() => setShowUpload(false)} onUpload={handleUpload} />}
+      {selectedObject && <MetadataDialog token={session.access_token} object={selectedObject} onClose={() => setSelectedObject(null)} onUnauthorized={onSignOut} />}
+      {objectToDelete && <DeleteObjectDialog object={objectToDelete} isDeleting={deletingID === objectToDelete.id} error={deleteError} onClose={() => setObjectToDelete(null)} onDelete={() => void handleDelete()} />}
+    </div>
+  )
+}
+
+function ObjectRow({
+  object,
+  downloading,
+  deleting,
+  onMetadata,
+  onDownload,
+  onDelete,
+}: {
+  object: StoredObject
+  downloading: boolean
+  deleting: boolean
+  onMetadata: () => void
+  onDownload: () => void
+  onDelete: () => void
+}) {
+  return (
+    <div className="grid gap-3 px-4 py-4 transition hover:bg-[#fbfdfb] sm:px-5 lg:grid-cols-[minmax(220px,1.5fr)_minmax(150px,0.8fr)_110px_minmax(160px,1fr)_132px] lg:items-center lg:gap-4 xl:px-6">
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#eef5ef] text-[#48856d]"><Icon name="file" className="size-4" /></span>
+        <div className="min-w-0">
+          <button type="button" onClick={onMetadata} className="max-w-full break-all text-left text-sm font-semibold text-[#2b4035] hover:text-[#167b62]">{object.key}</button>
+          <p className="mt-1 text-[11px] text-[#9aa69f]">Updated {formatDateTime(object.updated_at)} · version {object.version}</p>
+          <p className="mt-1 break-all font-mono text-[10px] text-[#98a49d] lg:hidden">SHA-256 {object.checksum_sha256 || 'Unavailable'}</p>
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-3 text-xs text-[#75867d] lg:block">
+        <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#a1aca6] lg:hidden">Type</span>
+        <span className="truncate">{object.content_type || 'application/octet-stream'}</span>
+      </div>
+      <div className="flex items-center justify-between text-xs text-[#67786f] lg:block">
+        <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#a1aca6] lg:hidden">Size</span>
+        <span>{formatBytes(object.size_bytes)}</span>
+      </div>
+      <div className="hidden min-w-0 items-center gap-2 lg:flex">
+        <ChecksumValue checksum={object.checksum_sha256} compact />
+      </div>
+      <div className="flex items-center justify-end gap-1 border-t border-[#f0f3f0] pt-2 lg:border-0 lg:pt-0">
+        <button type="button" onClick={onMetadata} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62]" title="View object metadata">
+          <Icon name="info" className="size-3.5" /><span className="lg:hidden xl:inline">Details</span>
+        </button>
+        <button type="button" onClick={onDownload} disabled={downloading} className="flex size-8 items-center justify-center rounded-lg text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62] disabled:opacity-50" title={downloading ? 'Downloading object' : 'Download object'} aria-label={`Download ${object.key}`}>
+          <Icon name="download" className={`size-4 ${downloading ? 'animate-bounce' : ''}`} />
+        </button>
+        <button type="button" onClick={onDelete} disabled={deleting} className="flex size-8 items-center justify-center rounded-lg text-[#9b9f99] transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50" title="Delete object" aria-label={`Delete ${object.key}`}>
+          <Icon name="trash" className="size-4" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function ObjectLoading() {
+  return (
+    <div aria-label="Loading objects" className="divide-y divide-[#edf1ee]">
+      {[0, 1, 2, 3].map((item) => (
+        <div key={item} className="flex items-center gap-3 px-5 py-5">
+          <span className="size-9 animate-pulse rounded-xl bg-[#edf2ee]" />
+          <span className="h-3 w-48 animate-pulse rounded bg-[#edf2ee]" />
+          <span className="ml-auto hidden h-3 w-20 animate-pulse rounded bg-[#f1f4f1] sm:block" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function UploadDialog({ isUploading, onClose, onUpload }: { isUploading: boolean; onClose: () => void; onUpload: (file: File, key: string) => Promise<void> }) {
+  const [file, setFile] = useState<File | null>(null)
+  const [key, setKey] = useState('')
+  const [error, setError] = useState('')
+
+  function selectFile(nextFile: File | undefined) {
+    if (!nextFile) return
+    setFile(nextFile)
+    setKey(nextFile.name)
+    setError('')
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    if (!file) {
+      setError('Choose a file to upload.')
+      return
+    }
+    if (!key || new TextEncoder().encode(key).length > 1024 || key.includes('\0')) {
+      setError('Object keys must contain 1–1024 UTF-8 bytes and cannot contain a null character.')
+      return
+    }
+    try {
+      await onUpload(file, key)
+    } catch (uploadError) {
+      setError(errorMessage(uploadError))
+    }
+  }
+
+  return (
+    <DialogFrame onClose={isUploading ? undefined : onClose} labelledBy="upload-object-title">
+      <div className="mb-5 flex size-11 items-center justify-center rounded-xl bg-[#e7f3ec] text-[#167b62]"><Icon name="upload" className="size-5" /></div>
+      <h2 id="upload-object-title" className="text-xl font-semibold tracking-[-0.03em] text-[#19372b]">Upload an object</h2>
+      <p className="mt-1.5 text-sm leading-6 text-[#7d8c84]">The browser sends the file as a binary stream. The storage API calculates its SHA-256 checksum and validates replicated chunks.</p>
+      <form className="mt-6 space-y-4" onSubmit={(event) => void submit(event)}>
+        <label className="block">
+          <span className="mb-2 block text-xs font-semibold text-[#475b50]">File</span>
+          <input type="file" onChange={(event) => selectFile(event.target.files?.[0])} disabled={isUploading} className="block w-full rounded-xl border border-[#dfe7e1] bg-[#fbfcfb] px-3 py-2.5 text-sm text-[#607168] file:mr-3 file:rounded-lg file:border-0 file:bg-[#e8f3eb] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#27765d]" />
+          {file && <span className="mt-2 block text-xs text-[#839189]">{file.name} · {formatBytes(file.size)}</span>}
+        </label>
+        <label className="block">
+          <span className="mb-2 block text-xs font-semibold text-[#475b50]">Object key</span>
+          <input value={key} onChange={(event) => setKey(event.target.value)} disabled={isUploading} required maxLength={1024} placeholder="reports/annual-summary.pdf" className="h-11 w-full rounded-xl border border-[#dfe7e1] px-3.5 text-sm text-[#20362b] outline-none transition placeholder:text-[#aab5ae] focus:border-[#69a68c] focus:ring-4 focus:ring-[#198567]/10" />
+          <span className="mt-1.5 block text-[11px] text-[#97a39d]">Keys are case-sensitive. Use “/” to organize objects into prefixes.</span>
+        </label>
+        {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{error}</p>}
+        <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-4">
+          <button type="button" onClick={onClose} disabled={isUploading} className="h-10 rounded-lg px-4 text-sm font-semibold text-[#718078] hover:bg-[#f4f7f4] disabled:opacity-50">Cancel</button>
+          <button type="submit" disabled={isUploading || !file} className="inline-flex h-10 min-w-28 items-center justify-center gap-2 rounded-lg bg-[#167b62] px-4 text-sm font-semibold text-white transition hover:bg-[#116b55] disabled:opacity-60">
+            {isUploading ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Uploading</> : 'Upload file'}
+          </button>
+        </div>
+      </form>
+    </DialogFrame>
+  )
+}
+
+function MetadataDialog({ token, object, onClose, onUnauthorized }: { token: string; object: StoredObject; onClose: () => void; onUnauthorized: () => void }) {
+  const [metadata, setMetadata] = useState<StoredObject | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    getObjectMetadata(token, object.id)
+      .then((result) => { if (active) setMetadata(result) })
+      .catch((requestError: unknown) => {
+        if (!active) return
+        if (requestError instanceof ApiError && requestError.status === 401) onUnauthorized()
+        else setError(errorMessage(requestError))
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [token, object.id, onUnauthorized])
+
+  return (
+    <DialogFrame onClose={onClose} labelledBy="object-metadata-title">
+      <div className="mb-5 flex size-11 items-center justify-center rounded-xl bg-[#e7f3ec] text-[#167b62]"><Icon name="info" className="size-5" /></div>
+      <h2 id="object-metadata-title" className="break-all text-xl font-semibold tracking-[-0.03em] text-[#19372b]">Object metadata</h2>
+      <p className="mt-1 break-all text-sm text-[#7d8c84]">{object.key}</p>
+      {loading ? <div className="mt-6 h-32 animate-pulse rounded-xl bg-[#f1f5f2]" /> : error && !metadata ? (
+        <p role="alert" className="mt-5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>
+      ) : metadata ? (
+        <dl className="mt-6 divide-y divide-[#edf1ee] rounded-xl border border-[#e6ece7] px-4">
+          <MetadataField label="Object ID" value={metadata.id} mono />
+          <MetadataField label="Object key" value={metadata.key} mono />
+          <MetadataField label="Version" value={String(metadata.version)} />
+          <MetadataField label="Size" value={formatBytes(metadata.size_bytes)} />
+          <MetadataField label="Content type" value={metadata.content_type || 'application/octet-stream'} />
+          <MetadataField label="Created" value={formatDateTime(metadata.created_at)} />
+          <MetadataField label="Updated" value={formatDateTime(metadata.updated_at)} />
+          <div className="py-3.5">
+            <dt className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#9aa69f]">SHA-256 checksum</dt>
+            <dd className="mt-2 flex items-start gap-2">
+              <ChecksumValue checksum={metadata.checksum_sha256} />
+            </dd>
+            <p className="mt-2 text-[11px] leading-5 text-[#93a098]">This digest is calculated by the storage API. Each stored chunk is independently checked against its SHA-256 digest when read.</p>
+          </div>
+        </dl>
+      ) : null}
+      {error && metadata && <p role="alert" className="mt-3 text-xs text-rose-700">{error}</p>}
+      <div className="mt-5 flex justify-end border-t border-[#edf1ee] pt-4">
+        <button type="button" onClick={onClose} className="h-10 rounded-lg bg-[#f1f5f2] px-4 text-sm font-semibold text-[#536a5d] hover:bg-[#e8efea]">Close</button>
+      </div>
+    </DialogFrame>
+  )
+}
+
+function MetadataField({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="grid gap-1 py-3 sm:grid-cols-[115px_1fr] sm:gap-3">
+      <dt className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#9aa69f]">{label}</dt>
+      <dd className={`break-all text-xs leading-5 text-[#52665a] ${mono ? 'font-mono' : ''}`}>{value}</dd>
+    </div>
+  )
+}
+
+function DeleteObjectDialog({ object, isDeleting, error, onClose, onDelete }: { object: StoredObject; isDeleting: boolean; error: string; onClose: () => void; onDelete: () => void }) {
+  return (
+    <DialogFrame onClose={isDeleting ? undefined : onClose} labelledBy="delete-object-title">
+      <div className="mb-5 flex size-11 items-center justify-center rounded-xl bg-rose-50 text-rose-600"><Icon name="trash" className="size-5" /></div>
+      <h2 id="delete-object-title" className="text-xl font-semibold tracking-[-0.03em] text-[#19372b]">Delete this object?</h2>
+      <p className="mt-2 break-all rounded-lg bg-[#f5f8f5] px-3 py-2 font-mono text-xs text-[#54685c]">{object.key}</p>
+      <p className="mt-3 text-sm leading-6 text-[#7d8c84]">This removes version {object.version}. If an earlier version exists, it may become the current object.</p>
+      {error && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{error}</p>}
+      <div className="mt-6 flex justify-end gap-2 border-t border-[#edf1ee] pt-4">
+        <button type="button" onClick={onClose} disabled={isDeleting} className="h-10 rounded-lg px-4 text-sm font-semibold text-[#718078] hover:bg-[#f4f7f4] disabled:opacity-50">Cancel</button>
+        <button type="button" onClick={onDelete} disabled={isDeleting} className="inline-flex h-10 min-w-28 items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60">
+          {isDeleting ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Deleting</> : 'Delete object'}
+        </button>
+      </div>
+    </DialogFrame>
+  )
+}
+
+function DialogFrame({ children, onClose, labelledBy }: { children: ReactNode; onClose?: () => void; labelledBy: string }) {
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#102720]/45 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose?.() }}>
+      <section role="dialog" aria-modal="true" aria-labelledby={labelledBy} className="max-h-[min(92vh,820px)] w-full max-w-[520px] overflow-y-auto rounded-[24px] border border-white/60 bg-white p-5 shadow-2xl sm:p-7">
+        {children}
+      </section>
+    </div>
+  )
+}
+
+function formatDateTime(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return formatDate(value)
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+

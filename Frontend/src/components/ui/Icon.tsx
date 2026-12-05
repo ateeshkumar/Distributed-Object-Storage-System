@@ -4,31 +4,46 @@ export type IconName =
   | 'arrow-right'
   | 'check'
   | 'close'
+  | 'copy'
   | 'database'
+  | 'download'
   | 'eye'
   | 'eye-off'
+  | 'file'
   | 'fingerprint'
   | 'folder'
   | 'grid'
+  | 'info'
   | 'lock'
   | 'logout'
   | 'mail'
   | 'plus'
+  | 'refresh'
   | 'search'
   | 'shield'
   | 'spark'
   | 'trash'
+  | 'upload'
+  | 'arrow-left'
 
 const paths: Record<IconName, ReactNode> = {
+  'arrow-left': <path d="M19 12H5m7 7-7-7 7-7" />,
   'arrow-right': <path d="M5 12h14m-7-7 7 7-7 7" />,
   check: <path d="m5 12 4 4L19 6" />,
   close: <path d="m18 6-12 12M6 6l12 12" />,
+  copy: (
+    <>
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+    </>
+  ),
   database: (
     <>
       <ellipse cx="12" cy="5" rx="8" ry="3" />
       <path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
     </>
   ),
+  download: <path d="M12 3v12m-5-5 5 5 5-5M5 19h14" />,
   eye: (
     <>
       <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
@@ -39,6 +54,12 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8" />
       <path d="M9.9 5.2A10 10 0 0 1 12 5c6.4 0 10 7 10 7a15.6 15.6 0 0 1-3.1 3.9M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7c1.2 0 2.3-.2 3.3-.6" />
+    </>
+  ),
+  file: (
+    <>
+      <path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10z" />
+      <path d="M13 3v7h7M8 15h8m-8 3h6" />
     </>
   ),
   fingerprint: (
@@ -55,6 +76,12 @@ const paths: Record<IconName, ReactNode> = {
       <rect x="13" y="3" width="8" height="5" rx="2" />
       <rect x="13" y="10" width="8" height="11" rx="2" />
       <rect x="3" y="13" width="8" height="8" rx="2" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5m0-8h.01" />
     </>
   ),
   lock: (
@@ -76,6 +103,7 @@ const paths: Record<IconName, ReactNode> = {
     </>
   ),
   plus: <path d="M12 5v14m-7-7h14" />,
+  refresh: <path d="M20 7v5h-5M4 17v-5h5m11-1a8 8 0 0 0-14-5L4 7m16 10-2 1a8 8 0 0 1-14-5" />,
   search: (
     <>
       <circle cx="11" cy="11" r="7" />
@@ -99,6 +127,7 @@ const paths: Record<IconName, ReactNode> = {
       <path d="M3 6h18m-2 0-1 14H6L5 6m4 0V4h6v2m-5 4v6m4-6v6" />
     </>
   ),
+  upload: <path d="M12 16V4m-5 5 5-5 5 5M5 20h14" />,
 }
 
 interface IconProps {
