@@ -1,0 +1,72 @@
+# ObjectStore backend
+
+The backend is a Go API plus a separate storage-node executable. PostgreSQL stores ownership, bucket/object/version metadata, upload sessions, chunk manifests, node heartbeats, and replica state. Storage nodes keep the chunk bytes on persistent local-disk volumes.
+
+## Run the complete local stack
+
+Run from the repository root:
+
+```powershell
+docker compose up --build -d
+docker compose ps
+docker compose logs -f api
+```
+
+The root Compose file starts PostgreSQL, the API, and three storage nodes. The API waits for PostgreSQL, applies embedded versioned migrations, and then reports healthy. Storage nodes register through authenticated heartbeats. The API is available at `http://localhost:8080`.
+
+For local development, copy `.env.example` to `.env` and change the values as needed. Defaults are development-only. `docker compose down` retains named data volumes; `docker compose down -v` deletes them.
+
+The end-to-end Compose setup is the supported local run path. For auth/bucket-only Go development, start PostgreSQL with `docker compose up -d postgres`, set `DATABASE_URL`, `JWT_SECRET`, and `INTERNAL_TOKEN`, then run `go run ./cmd/api` here. Non-empty object writes need separately configured storage-node processes. Use Go 1.26.2 or newer.
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8080` | API listen port |
+| `DATABASE_URL` | required | PostgreSQL connection URL |
+| `JWT_SECRET` | required, at least 32 bytes | HS256 access-token signing key |
+| `INTERNAL_TOKEN` | required, at least 32 bytes | Authenticates storage-node calls and heartbeats |
+| `MAX_OBJECT_BYTES` | `10737418240` | Maximum object size (10 GiB) |
+| `MAX_PART_BYTES` | `67108864` | Maximum multipart part size (64 MiB) |
+| `CHUNK_BYTES` | `8388608` | Direct-upload chunk size (8 MiB) |
+| `REPLICATION_FACTOR` | `2` | Healthy node copies required before acknowledging a write |
+| `STORAGE_TEMP_DIR` | OS temporary directory | Bounded per-chunk staging area for API uploads |
+
+Storage nodes use `NODE_ID`, `NODE_NAME`, `NODE_URL`, `DATA_DIR`, `NODE_CAPACITY_BYTES`, `MAX_CHUNK_BYTES`, `API_HEARTBEAT_URL`, and `INTERNAL_TOKEN`. Heartbeats become stale after 30 seconds. The default Compose stack sets the node capacity to 100 GiB per node and retains bytes in separate named volumes.
+
+## API routes
+
+Authenticated user routes require `Authorization: Bearer <access_token>`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/v1/auth/register` | Create account and issue session token |
+| `POST` | `/api/v1/auth/login` | Authenticate and issue session token |
+| `GET`, `POST`, `DELETE` | `/api/v1/buckets` and `/api/v1/buckets/{id}` | Owner-scoped bucket operations |
+| `POST` | `/api/v1/buckets/{bucketID}/objects?key={key}` | Stream an object and publish a new version |
+| `GET` | `/api/v1/buckets/{bucketID}/objects` | List latest objects with prefix and offset pagination |
+| `GET` | `/api/v1/buckets/{bucketID}/objects/versions?key={key}` | List available versions for an object key |
+| `GET` | `/api/v1/objects/{id}` | Read an owned object version |
+| `GET` | `/api/v1/objects/{id}/download` | Stream a verified object; supports one byte range |
+| `DELETE` | `/api/v1/objects/{id}` | Delete an owned version; restore the previous latest version when applicable |
+| `POST` | `/api/v1/uploads` | Begin a 24-hour multipart upload |
+| `PUT` | `/api/v1/uploads/{id}/parts/{partNumber}` | Upload or retry a part |
+| `GET` | `/api/v1/uploads/{id}` | Read session state and uploaded part checksums |
+| `POST` | `/api/v1/uploads/{id}/complete` | Verify ordered parts and atomically publish the object |
+| `DELETE` | `/api/v1/uploads/{id}` | Abort an open multipart upload |
+| `GET` | `/api/v1/nodes` | View node heartbeat and capacity state |
+| `GET` | `/api/v1/monitoring/health` | View DB, node, and replica health summary |
+| `GET` | `/api/v1/health`, `/api/v1/ready` | Liveness and PostgreSQL readiness |
+| `GET` | `/metrics` | Prometheus text metrics |
+
+Direct object upload uses the request body for bytes and a URL-encoded `key` query value. Multipart completion accepts an optional ordered `parts` list with each part number and expected SHA-256 checksum. The backend calculates the final object checksum from the stored part stream.
+
+## Storage and recovery behavior
+
+- Each non-empty object is divided into content-addressed chunks. Nodes write to temporary files, verify SHA-256, sync, and atomically rename into their data directory.
+- Writes succeed only after the configured number of distinct healthy nodes confirm each chunk. A failed write does not publish an available object.
+- Node reads verify chunk checksums before serving full or ranged bytes. API downloads stream chunks to the client without buffering the whole object in memory.
+- Background workers verify stored checksums daily, detect under-replicated referenced chunks, copy from a verified replica, and retry failed placements. They also expire old multipart sessions, remove abandoned pending uploads, and reclaim unreferenced chunk bytes after they are 24 hours old.
+- PostgreSQL migrations are embedded in the API and checksummed. Do not edit an already-applied migration; add a new numbered SQL migration instead. Keep each migration file to one SQL statement.
+
+The Compose stack is for local development and demos. Use TLS, strong external secrets, backups, capacity monitoring, and a separately managed migration/deployment process before exposing a production service.

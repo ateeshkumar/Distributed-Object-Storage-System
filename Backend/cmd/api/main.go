@@ -8,12 +8,18 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strings"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"Backend/internal/auth"
 	"Backend/internal/bucket"
+	"Backend/internal/config"
 	"Backend/internal/metadata"
+	"Backend/internal/monitoring"
+	"Backend/internal/object"
+	"Backend/internal/storage"
+	"Backend/internal/upload"
 	"Backend/migrations"
 
 	"github.com/go-chi/chi/v5"
@@ -28,20 +34,19 @@ func main() {
 }
 
 func run() error {
-	tokenManager, err := auth.NewTokenManager(strings.TrimSpace(os.Getenv("JWT_SECRET")))
+	cfg, err := config.LoadAPI()
+	if err != nil {
+		return err
+	}
+	tokenManager, err := auth.NewTokenManager(cfg.JWTSecret)
 	if err != nil {
 		return err
 	}
 
-	databaseURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
-	if databaseURL == "" {
-		return errors.New("DATABASE_URL is required; see the README for local setup")
-	}
-
-	startupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	startupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	dbPool, err := metadata.OpenPool(startupCtx, databaseURL)
+	dbPool, err := metadata.OpenPool(startupCtx, cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("connect to postgres: %w", err)
 	}
@@ -50,36 +55,89 @@ func run() error {
 	if err := migrations.Apply(startupCtx, dbPool); err != nil {
 		return fmt.Errorf("apply database migrations: %w", err)
 	}
+	if err := object.CleanupTempDirectories(cfg.StorageTempDir); err != nil {
+		return err
+	}
+	storageService := storage.NewService(dbPool, cfg.InternalToken, cfg.ReplicationFactor)
+	metrics := monitoring.New()
 
 	router := chi.NewRouter()
 	router.Use(middleware.RequestID)
 	router.Use(middleware.Logger)
 	router.Use(middleware.Recoverer)
+	router.Use(metrics.Middleware)
 
 	router.Get("/api/v1/health", healthHandler)
 	router.Get("/api/v1/ready", readinessHandler(dbPool))
+	router.Get("/metrics", metrics.Handler())
+	storage.RegisterHeartbeatRoute(router, dbPool, cfg.InternalToken)
 	auth.NewHandler(dbPool, tokenManager).RegisterRoutes(router)
 	router.Group(func(protected chi.Router) {
 		protected.Use(tokenManager.RequireAuth)
 		bucket.RegisterRoutes(protected, dbPool)
+		object.RegisterRoutes(protected, dbPool, storageService, cfg.StorageTempDir, cfg.MaxObjectBytes, cfg.ChunkBytes)
+		upload.RegisterRoutes(protected, dbPool, storageService, cfg.StorageTempDir, cfg.MaxPartBytes, cfg.MaxObjectBytes)
+		storage.RegisterMonitoringRoutes(protected, dbPool, cfg.ReplicationFactor)
 	})
 
-	port := strings.TrimSpace(os.Getenv("PORT"))
-	if port == "" {
-		port = "8080"
-	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go maintenanceLoop(ctx, dbPool, storageService)
 
 	server := &http.Server{
-		Addr:              ":" + port,
+		Addr:              ":" + cfg.Port,
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       90 * time.Second,
 	}
-
-	log.Printf("API listening on http://localhost:%s", port)
-	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("start API server: %w", err)
+	serverErrors := make(chan error, 1)
+	go func() { serverErrors <- server.ListenAndServe() }()
+	log.Printf("API listening on http://localhost:%s (replication factor %d)", cfg.Port, cfg.ReplicationFactor)
+	select {
+	case err := <-serverErrors:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("start API server: %w", err)
+		}
+	case <-ctx.Done():
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer shutdownCancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			return fmt.Errorf("shut down API server: %w", err)
+		}
+		if err := <-serverErrors; err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("stop API server: %w", err)
+		}
 	}
 	return nil
+}
+
+func maintenanceLoop(ctx context.Context, dbPool *pgxpool.Pool, storageService *storage.Service) {
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		maintenanceCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		if err := storageService.RepairOnce(maintenanceCtx); err != nil {
+			log.Printf("storage repair pass: %v", err)
+		}
+		if err := storageService.VerifyStaleReplicasOnce(maintenanceCtx); err != nil {
+			log.Printf("storage integrity pass: %v", err)
+		}
+		if err := storageService.SweepGarbageOnce(maintenanceCtx); err != nil {
+			log.Printf("storage cleanup pass: %v", err)
+		}
+		if err := upload.CleanupExpired(maintenanceCtx, dbPool); err != nil {
+			log.Printf("upload cleanup pass: %v", err)
+		}
+		if err := object.CleanupAbandoned(maintenanceCtx, dbPool); err != nil {
+			log.Printf("abandoned object cleanup pass: %v", err)
+		}
+		cancel()
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func healthHandler(w http.ResponseWriter, r *http.Request) {

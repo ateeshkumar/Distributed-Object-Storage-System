@@ -25,6 +25,7 @@ npm.cmd run lint
 ```text
 src/
 ├── app/              App shell and session routing
+├── assets/           Frontend images and starter assets
 ├── components/
 │   ├── ui/           Shared controls and icons
 │   ├── layout/       Brand and layout elements
@@ -33,7 +34,7 @@ src/
 │   ├── auth/         Registration and sign-in
 │   ├── objects/      Planned
 │   ├── multipart/    Planned
-│   └── replication/ Planned
+│   └── replication/  Planned
 ├── pages/
 │   ├── Buckets/      Bucket workspace
 │   ├── Dashboard/    Planned
@@ -41,11 +42,11 @@ src/
 │   ├── Uploads/      Planned
 │   ├── Nodes/        Planned
 │   └── Monitoring/  Planned
-├── hooks/            Shared React hooks
+├── hooks/            Reserved for shared React hooks
 ├── services/         Backend API client
-├── store/            Client state
+├── store/            Reserved for shared client state
 ├── types/            API and domain types
 └── utils/            Formatting and validation helpers
 ```
 
-Planned folders contain `.gitkeep` markers until their features are implemented.
+Planned folders contain `.gitkeep` markers until their features are implemented. The current console implements authentication and bucket management; object uploads, multipart uploads, replication, dashboard, explorer, storage-node, and monitoring screens are not implemented yet.

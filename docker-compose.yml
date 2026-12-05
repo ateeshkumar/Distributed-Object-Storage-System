@@ -1,0 +1,115 @@
+name: objectstore
+
+x-storage-node: &storage-node
+  build:
+    context: ./Backend
+    dockerfile: Dockerfile
+    args:
+      APP: storage-node
+  restart: unless-stopped
+  init: true
+  environment: &storage-node-env
+    LISTEN_ADDR: ":9090"
+    DATA_DIR: /data
+    NODE_CAPACITY_BYTES: "107374182400"
+    MAX_CHUNK_BYTES: ${MAX_PART_BYTES:-67108864}
+    API_HEARTBEAT_URL: http://api:8080/internal/v1/nodes/heartbeat
+    HEARTBEAT_INTERVAL_SECONDS: "10"
+    INTERNAL_TOKEN: ${INTERNAL_TOKEN:-local-development-internal-token-change-before-deployment-123}
+  depends_on:
+    api:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9090/healthz"]
+    interval: 10s
+    timeout: 4s
+    retries: 5
+    start_period: 5s
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: objectstore
+      POSTGRES_USER: objectstore
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-objectstore_dev}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - objectstore-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U objectstore -d objectstore"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 5s
+
+  api:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+      args:
+        APP: api
+    restart: unless-stopped
+    init: true
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgres://objectstore:${POSTGRES_PASSWORD:-objectstore_dev}@postgres:5432/objectstore?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:-local-development-only-jwt-secret-change-this-before-deployment-123}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-local-development-internal-token-change-before-deployment-123}
+      STORAGE_TEMP_DIR: /tmp/objectstore
+      MAX_OBJECT_BYTES: ${MAX_OBJECT_BYTES:-10737418240}
+      MAX_PART_BYTES: ${MAX_PART_BYTES:-67108864}
+      CHUNK_BYTES: ${CHUNK_BYTES:-8388608}
+      REPLICATION_FACTOR: ${REPLICATION_FACTOR:-2}
+    ports:
+      - "${API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/v1/ready"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+      start_period: 10s
+
+  storage-node-1:
+    <<: *storage-node
+    hostname: storage-node-1
+    environment:
+      <<: *storage-node-env
+      NODE_ID: 115e2ba4-61b2-4ba9-8ce6-9d94922c0001
+      NODE_NAME: storage-node-1
+      NODE_URL: http://storage-node-1:9090
+    volumes:
+      - objectstore-node-1-data:/data
+
+  storage-node-2:
+    <<: *storage-node
+    hostname: storage-node-2
+    environment:
+      <<: *storage-node-env
+      NODE_ID: 115e2ba4-61b2-4ba9-8ce6-9d94922c0002
+      NODE_NAME: storage-node-2
+      NODE_URL: http://storage-node-2:9090
+    volumes:
+      - objectstore-node-2-data:/data
+
+  storage-node-3:
+    <<: *storage-node
+    hostname: storage-node-3
+    environment:
+      <<: *storage-node-env
+      NODE_ID: 115e2ba4-61b2-4ba9-8ce6-9d94922c0003
+      NODE_NAME: storage-node-3
+      NODE_URL: http://storage-node-3:9090
+    volumes:
+      - objectstore-node-3-data:/data
+
+volumes:
+  objectstore-postgres-data:
+  objectstore-node-1-data:
+  objectstore-node-2-data:
+  objectstore-node-3-data:

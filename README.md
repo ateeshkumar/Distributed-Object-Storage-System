@@ -1,17 +1,21 @@
 ﻿# ObjectStore
 
-ObjectStore is a learning project for building an S3-inspired distributed object storage system. It has a React + TypeScript storage console styled with Tailwind CSS and a Go REST API backed by PostgreSQL. Storage nodes and distribution are planned as the system grows.
+ObjectStore is a learning project for building an S3-inspired distributed object storage system. It has a React + TypeScript storage console styled with Tailwind CSS and a Go REST API backed by PostgreSQL, with separate local-disk storage nodes for replicated object chunks.
 
-> **Current status:** The Go API connects to PostgreSQL, applies versioned migrations, supports user registration and login, and provides owner-scoped bucket endpoints. Object upload/download, storage nodes, and replication are still planned.
+> **Current status:** The backend includes registration/login, owner-scoped buckets, versioned objects, streamed uploads/downloads, byte ranges, resumable multipart uploads, SHA-256 chunk validation, replicated storage across three Docker nodes, node health/heartbeats, background repair, and metrics. The Compose stack runs PostgreSQL, the API, and three storage nodes.
 
 ## Project layout
 
 ```text
 .
-├── Backend/     Go API, PostgreSQL metadata, and storage services
-├── Frontend/    React + Vite application
+├── Backend/       Go API, PostgreSQL metadata, migrations, and storage services
+├── Frontend/      React + TypeScript + Vite console styled with Tailwind CSS
+├── docker-compose.yml  Full local stack (API, PostgreSQL, three storage nodes)
+├── CHAT_HISTORY.md     Portable conversation and implementation handoff
 └── Distributed_Object_Storage_Project_Roadmap.docx
 ```
+
+The backend API and storage-node executable are built from [Backend/Dockerfile](Backend/Dockerfile); [Backend/README.md](Backend/README.md) documents backend configuration and routes. The frontend follows the roadmap's `app`, `components`, `features`, `pages`, `hooks`, `services`, `store`, `types`, and `utils` structure. Its active screens are in `features/auth` and `pages/Buckets`; folders for future storage features are present with `.gitkeep` markers. See [Frontend/README.md](Frontend/README.md) for the source map. `CHAT_HISTORY.md` records implementation decisions and remaining work for future sessions.
 
 ## Prerequisites
 
@@ -19,28 +23,34 @@ ObjectStore is a learning project for building an S3-inspired distributed object
 - Docker with Docker Compose
 - Node.js and npm (for the frontend)
 
-## Start PostgreSQL
+## Run the full stack with Docker Compose
 
-From the project root, start the local PostgreSQL service:
+Install Docker Desktop with Compose, then run this from the project root:
 
 ```powershell
-docker compose -f Backend/deployments/docker/docker-compose.yml up -d
+docker compose up --build -d
+docker compose ps
 ```
 
-The Compose file binds PostgreSQL to localhost and uses development-only credentials. Do not use them in a deployed environment.
+Compose builds both Go executables, starts PostgreSQL, waits for database readiness, starts the API, then starts three storage nodes. The API applies embedded migrations at startup. After the containers become healthy, the API is at `http://localhost:8080`; the frontend development server can use it through the `/api` Vite proxy.
 
-## Run the backend
+The default database password and signing tokens are for local development only. To override them, copy `.env.example` to `.env` and change the values before starting. PostgreSQL is published only on `127.0.0.1:5432`; storage-node ports are internal to the Compose network.
 
-In a PowerShell terminal, set the local database URL and a development JWT signing secret, then start the API:
+Stop the containers while keeping persistent data with `docker compose down`. `docker compose down -v` also removes the PostgreSQL and storage-node data volumes.
+
+### Run the API outside Docker (auth and bucket development)
+
+For Go development, start only PostgreSQL with `docker compose up -d postgres`, then run the API from `Backend`:
 
 ```powershell
 cd Backend
 $env:DATABASE_URL = "postgres://objectstore:objectstore_dev@localhost:5432/objectstore?sslmode=disable"
 $env:JWT_SECRET = "local-dev-only-change-this-secret-1234567890"
+$env:INTERNAL_TOKEN = "local-dev-internal-token-change-this-1234567890"
 go run ./cmd/api
 ```
 
-At startup, the API connects to PostgreSQL, creates `schema_migrations` if needed, and applies pending SQL migrations. Migration files are embedded in the API binary and each must contain one SQL statement. Applying migrations on API startup is for this early development stage; a deployed system should run them as a separate release step.
+This host-run mode is useful for authentication and bucket changes. Non-empty object and multipart-part writes also require at least `REPLICATION_FACTOR` healthy storage nodes registered with the API; use the full Compose stack for an end-to-end local setup.
 
 ### Health endpoints
 
@@ -48,6 +58,8 @@ At startup, the API connects to PostgreSQL, creates `schema_migrations` if neede
 | --- | --- | --- |
 | `GET` | `/api/v1/health` | Confirms the API process is running |
 | `GET` | `/api/v1/ready` | Checks PostgreSQL connectivity; returns `503` if the database is unavailable |
+| `GET` | `/api/v1/monitoring/health` | Authenticated database, node, and replication health summary |
+| `GET` | `/metrics` | Prometheus text metrics for API requests and response bytes |
 
 ### Authentication endpoints
 
@@ -58,14 +70,14 @@ At startup, the API connects to PostgreSQL, creates `schema_migrations` if neede
 
 Both endpoints accept JSON with `email` and `password`. Passwords must be 8–72 bytes. Passwords are stored as bcrypt hashes. Access tokens use HS256 and expire after one hour. `JWT_SECRET` must be at least 32 bytes and should be kept out of source control.
 
-Example registration and bucket request from a second PowerShell terminal:
+Example registration and bucket request from PowerShell:
 
 ```powershell
 $body = @{ email = "dev@example.com"; password = "correct-horse-battery" } | ConvertTo-Json
 $session = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/auth/register" -ContentType "application/json" -Body $body
 $headers = @{ Authorization = "Bearer $($session.access_token)" }
 
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/buckets" -Headers $headers -ContentType "application/json" -Body (@{ name = "my-files" } | ConvertTo-Json)
+$bucket = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/buckets" -Headers $headers -ContentType "application/json" -Body (@{ name = "my-files" } | ConvertTo-Json)
 ```
 
 ### Bucket endpoints
@@ -79,6 +91,41 @@ All bucket endpoints require `Authorization: Bearer <access_token>`. The API sco
 | `DELETE` | `/api/v1/buckets/{id}` | Delete an owned empty bucket |
 
 Bucket names must be 3–63 lowercase letters, numbers, dots, or hyphens; they must start and end with a letter or number. A duplicate name for the same user returns `409`, as does deleting a non-empty bucket.
+
+### Object endpoints
+
+All object routes require a bearer token and enforce bucket ownership. Direct upload sends the object bytes as the request body; the key is URL-encoded in the `key` query parameter.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/v1/buckets/{bucketID}/objects?key={key}` | Stream an object into replicated, SHA-256-checked chunks |
+| `GET` | `/api/v1/buckets/{bucketID}/objects?prefix=&limit=50&offset=0` | List latest object versions with pagination |
+| `GET` | `/api/v1/buckets/{bucketID}/objects/versions?key={key}` | List versions of one object key |
+| `GET` | `/api/v1/objects/{id}` | Read object metadata |
+| `GET` | `/api/v1/objects/{id}/download` | Stream object bytes; supports one HTTP `Range` |
+| `DELETE` | `/api/v1/objects/{id}` | Delete a version and restore the preceding version if needed |
+| `GET` | `/api/v1/nodes` | List storage-node status and capacity |
+
+Example upload and range download:
+
+```powershell
+$file = "./sample.bin"
+$key = [uri]::EscapeDataString("reports/sample.bin")
+$object = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/buckets/$($bucket.id)/objects?key=$key" -Headers $headers -ContentType "application/octet-stream" -InFile $file
+Invoke-WebRequest -Method Get -Uri "http://localhost:8080/api/v1/objects/$($object.id)/download" -Headers $headers -OutFile "./download.bin"
+```
+
+### Multipart upload endpoints
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/v1/uploads` | Create an upload session with `bucket_id`, `key`, and optional `content_type` |
+| `PUT` | `/api/v1/uploads/{id}/parts/{partNumber}` | Stream and replace an individual part (up to configured part size) |
+| `GET` | `/api/v1/uploads/{id}` | Resume by reading session status and uploaded part checksums |
+| `POST` | `/api/v1/uploads/{id}/complete` | Validate ordered parts and publish the object idempotently |
+| `DELETE` | `/api/v1/uploads/{id}` | Abort an open session |
+
+Uploads expire after 24 hours. The defaults are a 10 GiB object limit, 64 MiB part limit, 8 MiB direct-upload chunk size, and two healthy replicas per chunk. Object bytes are held on named node volumes; unreferenced chunks are reclaimed after 24 hours.
 
 ## Run the frontend
 
@@ -94,10 +141,9 @@ Vite prints the local development URL in the terminal. The dev server proxies `/
 
 ## Planned backend milestones
 
-1. Implement single-node object storage with streaming and SHA-256 checksums.
-2. Add resumable multipart uploads.
-3. Add storage nodes, replication, integrity checks, and repair.
-4. Add monitoring, deployment, failure scenarios, and performance documentation.
+1. Add API keys and bucket-level access policies.
+2. Add the frontend object explorer and multipart upload workflow.
+3. Add Prometheus/Grafana dashboards, load and failure testing, and benchmark documentation.
 
 See `Distributed_Object_Storage_Project_Roadmap.docx` for the full project blueprint and acceptance checklist.
 
