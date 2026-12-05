@@ -8,14 +8,17 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	wa "github.com/go-webauthn/webauthn/webauthn"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 )
 
 type Handler struct {
-	db     *pgxpool.Pool
-	tokens *TokenManager
+	db       *pgxpool.Pool
+	tokens   *TokenManager
+	webAuthn *wa.WebAuthn
+	rpID     string
 }
 
 type User struct {
@@ -35,13 +38,14 @@ type sessionResponse struct {
 	ExpiresAt   time.Time `json:"expires_at"`
 }
 
-func NewHandler(db *pgxpool.Pool, tokens *TokenManager) *Handler {
-	return &Handler{db: db, tokens: tokens}
+func NewHandler(db *pgxpool.Pool, tokens *TokenManager, webAuthn *wa.WebAuthn, rpID string) *Handler {
+	return &Handler{db: db, tokens: tokens, webAuthn: webAuthn, rpID: rpID}
 }
 
 func (h *Handler) RegisterRoutes(router chi.Router) {
 	router.Post("/api/v1/auth/register", h.register)
 	router.Post("/api/v1/auth/login", h.login)
+	h.RegisterPasskeyLoginRoutes(router)
 }
 
 func (h *Handler) register(w http.ResponseWriter, r *http.Request) {

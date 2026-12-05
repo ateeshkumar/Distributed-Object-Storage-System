@@ -26,6 +26,8 @@ The end-to-end Compose setup is the supported local run path. For auth/bucket-on
 | `DATABASE_URL` | required | PostgreSQL connection URL |
 | `JWT_SECRET` | required, at least 32 bytes | HS256 access-token signing key |
 | `INTERNAL_TOKEN` | required, at least 32 bytes | Authenticates storage-node calls and heartbeats |
+| `WEBAUTHN_RP_ID` | `localhost` | WebAuthn relying-party host/domain |
+| `WEBAUTHN_ORIGIN` | `http://localhost:5173` | Exact browser origin allowed for passkey ceremonies |
 | `MAX_OBJECT_BYTES` | `10737418240` | Maximum object size (10 GiB) |
 | `MAX_PART_BYTES` | `67108864` | Maximum multipart part size (64 MiB) |
 | `CHUNK_BYTES` | `8388608` | Direct-upload chunk size (8 MiB) |
@@ -42,6 +44,12 @@ Authenticated user routes require `Authorization: Bearer <access_token>`.
 | --- | --- | --- |
 | `POST` | `/api/v1/auth/register` | Create account and issue session token |
 | `POST` | `/api/v1/auth/login` | Authenticate and issue session token |
+| `POST` | `/api/v1/auth/passkeys/login/options` | Start account-independent passkey sign-in |
+| `POST` | `/api/v1/auth/passkeys/login/{challengeID}` | Verify a passkey and issue a session token |
+| `GET` | `/api/v1/auth/passkeys` | List the signed-in user's passkeys |
+| `POST` | `/api/v1/auth/passkeys/register/options` | Begin enrolling a passkey |
+| `POST` | `/api/v1/auth/passkeys/register/{challengeID}` | Complete passkey enrollment |
+| `DELETE` | `/api/v1/auth/passkeys/{credentialID}` | Remove an owned passkey |
 | `GET`, `POST`, `DELETE` | `/api/v1/buckets` and `/api/v1/buckets/{id}` | Owner-scoped bucket operations |
 | `POST` | `/api/v1/buckets/{bucketID}/objects?key={key}` | Stream an object and publish a new version |
 | `GET` | `/api/v1/buckets/{bucketID}/objects` | List latest objects with prefix and offset pagination |

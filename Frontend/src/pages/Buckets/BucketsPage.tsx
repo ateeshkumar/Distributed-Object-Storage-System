@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { ApiError, checkReadiness, createBucket, deleteBucket, getBuckets } from '../../services/api'
 import type { AuthSession, Bucket } from '../../types/api'
 import { Icon } from '../../components/ui/Icon'
+import { PasskeySettings } from '../../features/auth/PasskeySettings'
 import { Brand } from '../../components/layout/Brand'
 import { BucketLoading, BucketRow, EmptyBuckets, StatCard } from '../../components/storage/BucketList'
 import { connectionLabel, errorMessage, expireSessionIfNeeded, formatBytes, isValidBucketName } from '../../utils/format'
@@ -23,6 +24,7 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
   const [search, setSearch] = useState('')
   const [showCreate, setShowCreate] = useState(false)
   const [bucketToDelete, setBucketToDelete] = useState<Bucket | null>(null)
+  const [showPasskeys, setShowPasskeys] = useState(false)
 
   const token = session.access_token
 
@@ -156,6 +158,15 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
               Storage <span className="mx-2 text-[#bcc7c0]">/</span> <span className="text-[#52645c]">Buckets</span>
             </div>
             <div className="ml-auto flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setShowPasskeys(true)}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#dfe7e1] bg-white px-2.5 py-2 text-xs font-semibold text-[#486256] transition hover:border-[#a9c9b4] hover:text-[#167b62] sm:px-3"
+                aria-label="Manage passkeys"
+              >
+                <Icon name="fingerprint" className="size-4" />
+                <span className="hidden sm:inline">Passkeys</span>
+              </button>
               <ConnectionBadge state={connection} />
               <div className="hidden h-7 w-px bg-[#e0e8e2] sm:block" />
               <button
@@ -316,6 +327,7 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
           onDelete={handleDeleteBucket}
         />
       )}
+      {showPasskeys && <PasskeySettings token={token} onClose={() => setShowPasskeys(false)} />}
     </div>
   )
 }

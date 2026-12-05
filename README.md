@@ -1,4 +1,4 @@
-﻿# ObjectStore
+# ObjectStore
 
 ObjectStore is a learning project for building an S3-inspired distributed object storage system. It has a React + TypeScript storage console styled with Tailwind CSS and a Go REST API backed by PostgreSQL, with separate local-disk storage nodes for replicated object chunks.
 
@@ -34,7 +34,7 @@ docker compose ps
 
 Compose builds both Go executables, starts PostgreSQL, waits for database readiness, starts the API, then starts three storage nodes. The API applies embedded migrations at startup. After the containers become healthy, the API is at `http://localhost:8080`; the frontend development server can use it through the `/api` Vite proxy.
 
-The default database password and signing tokens are for local development only. To override them, copy `.env.example` to `.env` and change the values before starting. PostgreSQL is published only on `127.0.0.1:5432`; storage-node ports are internal to the Compose network.
+The default database password and signing tokens are for local development only. To override them, copy `.env.example` to `.env` and change the values before starting. PostgreSQL is published only on `127.0.0.1:5433` by default; set `POSTGRES_PORT` in `.env` if that host port is also occupied. The API connects to PostgreSQL over the Compose network on port `5432`, and storage-node ports are internal to that network. Passkeys default to the local Vite origin `http://localhost:5173` with relying-party ID `localhost`; set `WEBAUTHN_ORIGIN` and `WEBAUTHN_RP_ID` to your deployed HTTPS frontend origin and host when deploying.
 
 Stop the containers while keeping persistent data with `docker compose down`. `docker compose down -v` also removes the PostgreSQL and storage-node data volumes.
 
@@ -44,7 +44,7 @@ For Go development, start only PostgreSQL with `docker compose up -d postgres`, 
 
 ```powershell
 cd Backend
-$env:DATABASE_URL = "postgres://objectstore:objectstore_dev@localhost:5432/objectstore?sslmode=disable"
+$env:DATABASE_URL = "postgres://objectstore:objectstore_dev@localhost:5433/objectstore?sslmode=disable"
 $env:JWT_SECRET = "local-dev-only-change-this-secret-1234567890"
 $env:INTERNAL_TOKEN = "local-dev-internal-token-change-this-1234567890"
 go run ./cmd/api
@@ -67,8 +67,16 @@ This host-run mode is useful for authentication and bucket changes. Non-empty ob
 | --- | --- | --- |
 | `POST` | `/api/v1/auth/register` | Create an account and receive a bearer token |
 | `POST` | `/api/v1/auth/login` | Sign in and receive a bearer token |
+| `POST` | `/api/v1/auth/passkeys/login/options` | Start account-independent passkey sign-in |
+| `POST` | `/api/v1/auth/passkeys/login/{challengeID}` | Verify the passkey and issue a bearer token |
+| `GET` | `/api/v1/auth/passkeys` | List passkeys for the authenticated account |
+| `POST` | `/api/v1/auth/passkeys/register/options` | Begin enrolling a passkey |
+| `POST` | `/api/v1/auth/passkeys/register/{challengeID}` | Complete passkey enrollment |
+| `DELETE` | `/api/v1/auth/passkeys/{credentialID}` | Remove an owned passkey |
 
-Both endpoints accept JSON with `email` and `password`. Passwords must be 8–72 bytes. Passwords are stored as bcrypt hashes. Access tokens use HS256 and expire after one hour. `JWT_SECRET` must be at least 32 bytes and should be kept out of source control.
+Account registration and password login accept JSON with `email` and `password`. Passwords must be 8–72 bytes and are stored as bcrypt hashes. Access tokens use HS256 and expire after one hour. `JWT_SECRET` must be at least 32 bytes and should be kept out of source control.
+
+Passkey enrollment is available from the signed-in workspace's **Passkeys** control. At sign-in, users can choose a passkey without entering an email. The platform authenticator requires user verification and a discoverable credential; the browser/device may use Face ID, Windows Hello, a fingerprint, or the device screen lock. The server stores the public credential and never receives biometric data. Passkeys require a secure context (`localhost` for development or HTTPS when deployed). Set `WEBAUTHN_RP_ID` to the frontend host and `WEBAUTHN_ORIGIN` to its exact origin, including scheme and port when present. The default local values are `localhost` and `http://localhost:5173`.
 
 Example registration and bucket request from PowerShell:
 

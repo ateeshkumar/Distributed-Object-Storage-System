@@ -1,4 +1,5 @@
-import type { AuthSession, Bucket } from '../types/api'
+import type { AuthSession, Bucket, Passkey } from '../types/api'
+import type { PasskeyCreationOptionsJSON, PasskeyRequestOptionsJSON, SerializedPasskeyCredential } from '../features/auth/webauthn'
 
 export class ApiError extends Error {
   readonly status: number
@@ -63,6 +64,46 @@ export function login(email: string, password: string) {
   return request<AuthSession>('/api/v1/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
+  })
+}
+
+export function beginPasskeyLogin() {
+  return request<{ challenge_id: string; options: PasskeyRequestOptionsJSON }>('/api/v1/auth/passkeys/login/options', {
+    method: 'POST',
+  })
+}
+
+export function finishPasskeyLogin(challengeID: string, credential: SerializedPasskeyCredential) {
+  return request<AuthSession>(`/api/v1/auth/passkeys/login/${encodeURIComponent(challengeID)}`, {
+    method: 'POST',
+    body: JSON.stringify(credential),
+  })
+}
+
+export function getPasskeys(token: string) {
+  return request<{ passkeys: Passkey[] }>('/api/v1/auth/passkeys', { token })
+}
+
+export function beginPasskeyRegistration(token: string, name: string) {
+  return request<{ challenge_id: string; options: PasskeyCreationOptionsJSON }>('/api/v1/auth/passkeys/register/options', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ name }),
+  })
+}
+
+export function finishPasskeyRegistration(token: string, challengeID: string, credential: SerializedPasskeyCredential) {
+  return request<void>(`/api/v1/auth/passkeys/register/${encodeURIComponent(challengeID)}`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify(credential),
+  })
+}
+
+export function deletePasskey(token: string, id: string) {
+  return request<void>(`/api/v1/auth/passkeys/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    token,
   })
 }
 

@@ -12,6 +12,8 @@ type API struct {
 	Port              string
 	DatabaseURL       string
 	JWTSecret         string
+	WebAuthnRPID      string
+	WebAuthnOrigin    string
 	InternalToken     string
 	StorageTempDir    string
 	MaxObjectBytes    int64
@@ -25,6 +27,8 @@ func LoadAPI() (API, error) {
 		Port:           value("PORT", "8080"),
 		DatabaseURL:    strings.TrimSpace(os.Getenv("DATABASE_URL")),
 		JWTSecret:      strings.TrimSpace(os.Getenv("JWT_SECRET")),
+		WebAuthnRPID:   value("WEBAUTHN_RP_ID", "localhost"),
+		WebAuthnOrigin: value("WEBAUTHN_ORIGIN", "http://localhost:5173"),
 		InternalToken:  strings.TrimSpace(os.Getenv("INTERNAL_TOKEN")),
 		StorageTempDir: value("STORAGE_TEMP_DIR", os.TempDir()),
 	}

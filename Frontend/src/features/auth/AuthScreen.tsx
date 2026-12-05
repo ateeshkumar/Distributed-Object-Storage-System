@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { login, register } from '../../services/api'
+import { beginPasskeyLogin, finishPasskeyLogin, login, register } from '../../services/api'
 import type { AuthSession } from '../../types/api'
 import { Brand } from '../../components/layout/Brand'
 import { DecorativeBucket } from '../../components/layout/DecorativeBucket'
 import { Icon } from '../../components/ui/Icon'
 import { errorMessage } from '../../utils/format'
+import { passkeysAvailable, serializePasskeyCredential, toRequestOptions } from './webauthn'
 
 type AuthMode = 'login' | 'register'
 
@@ -37,6 +38,29 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       onAuthenticated(nextSession)
     } catch (submitError) {
       setError(errorMessage(submitError))
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function signInWithPasskey() {
+    setError('')
+    if (!passkeysAvailable()) {
+      setError('Passkeys need a supported browser on localhost or a secure HTTPS connection.')
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      const { challenge_id, options } = await beginPasskeyLogin()
+      const credential = await navigator.credentials.get({ publicKey: toRequestOptions(options) })
+      if (!credential || !(credential instanceof PublicKeyCredential)) {
+        throw new Error('The device did not return a passkey. Try again or sign in with your password.')
+      }
+      const nextSession = await finishPasskeyLogin(challenge_id, serializePasskeyCredential(credential))
+      onAuthenticated(nextSession)
+    } catch (passkeyError) {
+      setError(errorMessage(passkeyError))
     } finally {
       setIsSubmitting(false)
     }
@@ -186,6 +210,27 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               {!isSubmitting && <Icon name="arrow-right" className="size-4 transition-transform group-hover:translate-x-0.5" />}
             </button>
           </form>
+
+          {!isRegister && (
+            <div className="mt-5">
+              <div className="relative flex items-center justify-center">
+                <span className="h-px w-full bg-[#e8ede9]" />
+                <span className="absolute bg-[#fbfcfa] px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#a0aaa4]">or</span>
+              </div>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={signInWithPasskey}
+                className="mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#dfe7e1] bg-white px-4 text-sm font-semibold text-[#315044] transition hover:border-[#9ec4ad] hover:bg-[#f8fbf9] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#167b62]"
+              >
+                <Icon name="fingerprint" className="size-[18px] text-[#167b62]" />
+                Use Face ID or a device passkey
+              </button>
+              <p className="mt-2 text-center text-[11px] leading-5 text-[#96a29b]">
+                No email needed. Your device may ask for Face ID, Windows Hello, or its screen lock. Biometric data stays on your device.
+              </p>
+            </div>
+          )}
 
           <div className="mt-7 flex items-center gap-2.5 border-t border-[#e8ede9] pt-5 text-[11px] leading-5 text-[#96a29b]">
             <Icon name="shield" className="size-4 shrink-0 text-[#6e9a84]" />

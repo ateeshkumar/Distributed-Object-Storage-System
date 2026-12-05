@@ -24,6 +24,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/go-webauthn/webauthn/protocol"
+	wa "github.com/go-webauthn/webauthn/webauthn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -41,6 +43,18 @@ func run() error {
 	tokenManager, err := auth.NewTokenManager(cfg.JWTSecret)
 	if err != nil {
 		return err
+	}
+	webAuthn, err := wa.New(&wa.Config{
+		RPDisplayName: "ObjectStore",
+		RPID:          cfg.WebAuthnRPID,
+		RPOrigins:     []string{cfg.WebAuthnOrigin},
+		AuthenticatorSelection: protocol.AuthenticatorSelection{
+			AuthenticatorAttachment: protocol.Platform,
+			UserVerification:        protocol.VerificationRequired,
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("configure WebAuthn: %w", err)
 	}
 
 	startupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -71,9 +85,11 @@ func run() error {
 	router.Get("/api/v1/ready", readinessHandler(dbPool))
 	router.Get("/metrics", metrics.Handler())
 	storage.RegisterHeartbeatRoute(router, dbPool, cfg.InternalToken)
-	auth.NewHandler(dbPool, tokenManager).RegisterRoutes(router)
+	authHandler := auth.NewHandler(dbPool, tokenManager, webAuthn, cfg.WebAuthnRPID)
+	authHandler.RegisterRoutes(router)
 	router.Group(func(protected chi.Router) {
 		protected.Use(tokenManager.RequireAuth)
+		authHandler.RegisterProtectedPasskeyRoutes(protected)
 		bucket.RegisterRoutes(protected, dbPool)
 		object.RegisterRoutes(protected, dbPool, storageService, cfg.StorageTempDir, cfg.MaxObjectBytes, cfg.ChunkBytes)
 		upload.RegisterRoutes(protected, dbPool, storageService, cfg.StorageTempDir, cfg.MaxPartBytes, cfg.MaxObjectBytes)

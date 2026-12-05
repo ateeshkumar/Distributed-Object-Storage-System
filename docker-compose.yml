@@ -57,6 +57,8 @@ services:
       PORT: "8080"
       DATABASE_URL: postgres://objectstore:${POSTGRES_PASSWORD:-objectstore_dev}@postgres:5432/objectstore?sslmode=disable
       JWT_SECRET: ${JWT_SECRET:-local-development-only-jwt-secret-change-this-before-deployment-123}
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
+      WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-http://localhost:5173}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-local-development-internal-token-change-before-deployment-123}
       STORAGE_TEMP_DIR: /tmp/objectstore
       MAX_OBJECT_BYTES: ${MAX_OBJECT_BYTES:-10737418240}
