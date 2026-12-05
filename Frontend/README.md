@@ -1,32 +1,51 @@
-# React + TypeScript + Vite
+﻿# ObjectStore frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The storage console uses React, TypeScript, Vite, and Tailwind CSS v4. It supports account registration and login, private bucket listing, bucket creation with an optional quota, and empty-bucket deletion.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Start the backend and PostgreSQL first, following the root `README.md`. Then run:
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```powershell
+npm.cmd install
+npm.cmd run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Vite proxies `/api/*` requests to `http://localhost:8080`, so local development does not need a separate CORS setup. The frontend stores the short-lived bearer token in `sessionStorage` and clears it when you sign out.
+
+## Build and lint
+
+```powershell
+npm.cmd run build
+npm.cmd run lint
+```
+
+## Source layout
+
+```text
+src/
+├── app/              App shell and session routing
+├── components/
+│   ├── ui/           Shared controls and icons
+│   ├── layout/       Brand and layout elements
+│   └── storage/      Bucket display components
+├── features/
+│   ├── auth/         Registration and sign-in
+│   ├── objects/      Planned
+│   ├── multipart/    Planned
+│   └── replication/ Planned
+├── pages/
+│   ├── Buckets/      Bucket workspace
+│   ├── Dashboard/    Planned
+│   ├── Explorer/     Planned
+│   ├── Uploads/      Planned
+│   ├── Nodes/        Planned
+│   └── Monitoring/  Planned
+├── hooks/            Shared React hooks
+├── services/         Backend API client
+├── store/            Client state
+├── types/            API and domain types
+└── utils/            Formatting and validation helpers
+```
+
+Planned folders contain `.gitkeep` markers until their features are implemented.
