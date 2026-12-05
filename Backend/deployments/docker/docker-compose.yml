@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: objectstore
       POSTGRES_PASSWORD: objectstore_dev
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - objectstore-postgres-data:/var/lib/postgresql/data
     healthcheck:

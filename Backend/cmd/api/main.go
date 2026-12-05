@@ -11,8 +11,11 @@ import (
 	"strings"
 	"time"
 
+	"Backend/internal/auth"
+	"Backend/internal/bucket"
 	"Backend/internal/metadata"
 	"Backend/migrations"
+
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,6 +28,11 @@ func main() {
 }
 
 func run() error {
+	tokenManager, err := auth.NewTokenManager(strings.TrimSpace(os.Getenv("JWT_SECRET")))
+	if err != nil {
+		return err
+	}
+
 	databaseURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
 	if databaseURL == "" {
 		return errors.New("DATABASE_URL is required; see the README for local setup")
@@ -50,6 +58,11 @@ func run() error {
 
 	router.Get("/api/v1/health", healthHandler)
 	router.Get("/api/v1/ready", readinessHandler(dbPool))
+	auth.NewHandler(dbPool, tokenManager).RegisterRoutes(router)
+	router.Group(func(protected chi.Router) {
+		protected.Use(tokenManager.RequireAuth)
+		bucket.RegisterRoutes(protected, dbPool)
+	})
 
 	port := strings.TrimSpace(os.Getenv("PORT"))
 	if port == "" {
