@@ -35,6 +35,36 @@ export interface ObjectPage {
   has_more: boolean
 }
 
+export interface UploadedPart {
+  part_number: number
+  size_bytes: number
+  checksum_sha256: string
+}
+
+export interface MultipartUploadStart {
+  upload_id: string
+  bucket_id: string
+  key: string
+  status: 'open'
+  expires_at: string
+  max_part_bytes: number
+}
+
+export interface MultipartUploadStatus {
+  upload_id: string
+  bucket_id: string
+  key: string
+  status: 'open' | 'completing' | 'completed' | 'aborted' | 'expired'
+  expires_at: string
+  completed_object_id: string | null
+  parts: UploadedPart[]
+}
+
+export interface MultipartCompletionPart {
+  part_number: number
+  checksum_sha256: string
+}
+
 export interface Passkey {
   id: string
   name: string

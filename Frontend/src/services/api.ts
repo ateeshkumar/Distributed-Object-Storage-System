@@ -1,4 +1,4 @@
-import type { AuthSession, Bucket, ObjectPage, Passkey, StoredObject } from '../types/api'
+import type { AuthSession, Bucket, MultipartCompletionPart, MultipartUploadStart, MultipartUploadStatus, ObjectPage, Passkey, StoredObject, UploadedPart } from '../types/api'
 import type { PasskeyCreationOptionsJSON, PasskeyRequestOptionsJSON, SerializedPasskeyCredential } from '../features/auth/webauthn'
 
 export class ApiError extends Error {
@@ -27,7 +27,10 @@ async function request<T>(
   let response: Response
   try {
     response = await fetch(`${apiBaseUrl}${path}`, { ...init, headers })
-  } catch {
+  } catch (error) {
+    if (init.signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
+      throw new DOMException('Upload paused', 'AbortError')
+    }
     throw new ApiError('Could not reach the API. Make sure the backend is running.', 0)
   }
 
@@ -139,7 +142,7 @@ export function getObjectMetadata(token: string, objectID: string) {
   return request<StoredObject>(`/api/v1/objects/${encodeURIComponent(objectID)}`, { token })
 }
 
-export async function uploadObject(token: string, bucketID: string, key: string, file: File) {
+export async function uploadObject(token: string, bucketID: string, key: string, file: File, signal?: AbortSignal) {
   const query = new URLSearchParams({ key })
   const headers = new Headers({
     Accept: 'application/json',
@@ -150,7 +153,10 @@ export async function uploadObject(token: string, bucketID: string, key: string,
     method: 'POST',
     headers,
     body: file,
-  }).catch(() => {
+    signal,
+  }).catch((error: unknown) => {
+    if (signal?.aborted) throw new DOMException('Upload paused', 'AbortError')
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
     throw new ApiError('Could not reach the API. Make sure the backend is running.', 0)
   })
 
@@ -160,6 +166,55 @@ export async function uploadObject(token: string, bucketID: string, key: string,
 
 export function deleteObject(token: string, objectID: string) {
   return request<void>(`/api/v1/objects/${encodeURIComponent(objectID)}`, {
+    method: 'DELETE',
+    token,
+  })
+}
+
+export function initiateMultipartUpload(token: string, input: { bucket_id: string; key: string; content_type: string }, signal?: AbortSignal) {
+  return request<MultipartUploadStart>('/api/v1/uploads', {
+    method: 'POST',
+    token,
+    signal,
+    body: JSON.stringify(input),
+  })
+}
+
+export function getMultipartUpload(token: string, uploadID: string, signal?: AbortSignal) {
+  return request<MultipartUploadStatus>(`/api/v1/uploads/${encodeURIComponent(uploadID)}`, { token, signal })
+}
+
+export async function uploadMultipartPart(token: string, uploadID: string, partNumber: number, body: Blob, signal?: AbortSignal) {
+  const response = await fetch(`${apiBaseUrl}/api/v1/uploads/${encodeURIComponent(uploadID)}/parts/${partNumber}`, {
+    method: 'PUT',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/octet-stream',
+      Authorization: `Bearer ${token}`,
+    },
+    body,
+    signal,
+  }).catch((error: unknown) => {
+    if (signal?.aborted) throw new DOMException('Upload paused', 'AbortError')
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new ApiError('Could not reach the API. Make sure the backend is running.', 0)
+  })
+
+  if (!response.ok) await throwResponseError(response)
+  return response.json() as Promise<UploadedPart>
+}
+
+export function completeMultipartUpload(token: string, uploadID: string, parts: MultipartCompletionPart[], signal?: AbortSignal) {
+  return request<StoredObject>(`/api/v1/uploads/${encodeURIComponent(uploadID)}/complete`, {
+    method: 'POST',
+    token,
+    signal,
+    body: JSON.stringify({ parts }),
+  })
+}
+
+export function abortMultipartUpload(token: string, uploadID: string) {
+  return request<void>(`/api/v1/uploads/${encodeURIComponent(uploadID)}`, {
     method: 'DELETE',
     token,
   })

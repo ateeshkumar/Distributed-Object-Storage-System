@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Icon } from '../../components/ui/Icon'
+import { MultipartUploadDialog } from '../../features/multipart/MultipartUploadDialog'
+import { multipartStorageKey, readMultipartSessions, removeMultipartSession, upsertMultipartSession, writeMultipartSessions, type SavedMultipartUpload } from '../../features/multipart/sessions'
 import { ChecksumValue } from '../../features/objects/ChecksumValue'
-import { ApiError, deleteObject, downloadObject, getObjectMetadata, getObjects, uploadObject } from '../../services/api'
+import { abortMultipartUpload, ApiError, deleteObject, downloadObject, getObjectMetadata, getObjects, uploadObject } from '../../services/api'
 import type { AuthSession, Bucket, ObjectPage, StoredObject } from '../../types/api'
 import { errorMessage, expireSessionIfNeeded, formatBytes, formatDate } from '../../utils/format'
 
@@ -31,8 +33,27 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
   const [objectToDelete, setObjectToDelete] = useState<StoredObject | null>(null)
   const [deleteError, setDeleteError] = useState('')
   const [deletingID, setDeletingID] = useState<string | null>(null)
-  const [uploading, setUploading] = useState(false)
   const [downloadProgress, setDownloadProgress] = useState<TransferProgress | null>(null)
+  const [multipartSessions, setMultipartSessions] = useState<SavedMultipartUpload[]>([])
+  const [resumeUpload, setResumeUpload] = useState<SavedMultipartUpload | undefined>()
+  const multipartKey = multipartStorageKey(session.user.id, bucket.id)
+
+  useEffect(() => {
+    setMultipartSessions(readMultipartSessions(multipartKey))
+  }, [multipartKey])
+
+  function updateMultipartSessions(next: SavedMultipartUpload[]) {
+    setMultipartSessions(next)
+    writeMultipartSessions(multipartKey, next)
+  }
+
+  function saveMultipartSession(saved: SavedMultipartUpload) {
+    updateMultipartSessions(upsertMultipartSession(multipartSessions, saved))
+  }
+
+  function forgetMultipartSession(uploadID: string) {
+    updateMultipartSessions(removeMultipartSession(multipartSessions, uploadID))
+  }
 
   useEffect(() => {
     let active = true
@@ -85,23 +106,36 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
     setRefreshID((value) => value + 1)
   }
 
-  async function handleUpload(file: File, key: string) {
-    setUploading(true)
+  async function handleDirectUpload(file: File, key: string, signal: AbortSignal) {
     setNotice(null)
     try {
-      const created = await uploadObject(session.access_token, bucket.id, key, file)
-      setShowUpload(false)
-      setPrefix('')
-      setPrefixInput('')
-      setOffset(0)
-      setRefreshID((value) => value + 1)
-      setNotice({ tone: 'success', message: `Uploaded “${created.key}”. SHA-256: ${created.checksum_sha256}` })
+      return await uploadObject(session.access_token, bucket.id, key, file, signal)
     } catch (error) {
       handleRequestError(error)
       throw error
-    } finally {
-      setUploading(false)
     }
+  }
+
+  function handleUploadComplete(created: StoredObject, uploadID?: string) {
+    if (uploadID) forgetMultipartSession(uploadID)
+    setShowUpload(false)
+    setResumeUpload(undefined)
+    setPrefix('')
+    setPrefixInput('')
+    setOffset(0)
+    setRefreshID((value) => value + 1)
+    setNotice({ tone: 'success', message: `Uploaded “${created.key}”. SHA-256: ${created.checksum_sha256}` })
+  }
+
+  async function handleAbortMultipart(saved: SavedMultipartUpload) {
+    try {
+      await abortMultipartUpload(session.access_token, saved.upload_id)
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 404)) throw error
+    }
+    forgetMultipartSession(saved.upload_id)
+    if (resumeUpload?.upload_id === saved.upload_id) setResumeUpload(undefined)
+    setNotice({ tone: 'success', message: `Aborted resumable upload for “${saved.key}”.` })
   }
 
   async function handleDelete() {
@@ -180,7 +214,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
             </button>
             <button
               type="button"
-              onClick={() => setShowUpload(true)}
+              onClick={() => { setResumeUpload(undefined); setShowUpload(true) }}
               className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#167b62] px-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#116b55] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#167b62] sm:px-4"
             >
               <Icon name="upload" className="size-4" />
@@ -230,6 +264,35 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
               </div>
             </div>
 
+            {multipartSessions.length > 0 && (
+              <section aria-labelledby="resumable-uploads-title" className="mt-4 rounded-2xl border border-[#dce8df] bg-white p-4 sm:p-5">
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                  <div>
+                    <h2 id="resumable-uploads-title" className="text-sm font-semibold text-[#314a3b]">Resumable uploads</h2>
+                    <p className="mt-1 text-xs leading-5 text-[#87958d]">Upload sessions are saved in this browser. Select the original file to continue; uploaded parts are verified by checksum.</p>
+                  </div>
+                  <span className="text-[11px] text-[#91a098]">{multipartSessions.length} saved session{multipartSessions.length === 1 ? '' : 's'}</span>
+                </div>
+                <ul className="mt-3 divide-y divide-[#edf1ee]">
+                  {multipartSessions.map((saved) => {
+                    const expired = Date.parse(saved.expires_at) <= Date.now()
+                    return (
+                      <li key={saved.upload_id} className="flex flex-col gap-3 py-3 first:pt-1 last:pb-0 sm:flex-row sm:items-center">
+                        <div className="min-w-0 flex-1">
+                          <p className="break-all text-xs font-semibold text-[#40574a]">{saved.key}</p>
+                          <p className="mt-1 break-all text-[11px] text-[#8a9891]">{saved.file_name} · {formatBytes(saved.file_size)} · {expired ? 'Session expired' : `Expires ${formatDate(saved.expires_at)}`}</p>
+                        </div>
+                        <div className="flex shrink-0 gap-2">
+                          <button type="button" onClick={() => { setResumeUpload(saved); setShowUpload(true) }} className="h-9 rounded-lg bg-[#e8f3eb] px-3 text-xs font-semibold text-[#27765d] transition hover:bg-[#d9ecdf]">Resume</button>
+                          <button type="button" onClick={() => void handleAbortMultipart(saved).catch(handleRequestError)} className="h-9 rounded-lg border border-[#e5eae6] px-3 text-xs font-semibold text-[#79877f] transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700">Abort</button>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            )}
+
             {notice && (
               <div role={notice.tone === 'error' ? 'alert' : 'status'} className={`mt-4 flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm ${notice.tone === 'error' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>
                 <Icon name={notice.tone === 'error' ? 'shield' : 'check'} className="mt-0.5 size-4 shrink-0" />
@@ -277,7 +340,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
                   <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[#eaf4ed] text-[#37866b]"><Icon name="file" className="size-6" /></span>
                   <h3 className="mt-4 text-sm font-semibold text-[#34483e]">{prefix ? 'No objects match this prefix' : 'This bucket is empty'}</h3>
                   <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-[#8b9992]">Upload a file to store it as a checksummed object. Large files are sent from the browser without JSON encoding.</p>
-                  <button type="button" onClick={() => setShowUpload(true)} className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-[#e5f2ea] px-4 text-sm font-semibold text-[#167b62] transition hover:bg-[#d9ecdf]">
+                  <button type="button" onClick={() => { setResumeUpload(undefined); setShowUpload(true) }} className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-[#e5f2ea] px-4 text-sm font-semibold text-[#167b62] transition hover:bg-[#d9ecdf]">
                     <Icon name="upload" className="size-4" /> Upload an object
                   </button>
                 </div>
@@ -300,7 +363,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
         </main>
       </section>
 
-      {showUpload && <UploadDialog isUploading={uploading} onClose={() => setShowUpload(false)} onUpload={handleUpload} />}
+      {showUpload && <MultipartUploadDialog key={resumeUpload?.upload_id ?? 'new'} token={session.access_token} bucket={bucket} existingSession={resumeUpload} onDirectUpload={handleDirectUpload} onSession={saveMultipartSession} onAbortSession={handleAbortMultipart} onComplete={handleUploadComplete} onFailure={handleRequestError} onClose={() => { setShowUpload(false); setResumeUpload(undefined) }} />}
       {selectedObject && <MetadataDialog token={session.access_token} object={selectedObject} onClose={() => setSelectedObject(null)} onUnauthorized={onSignOut} />}
       {objectToDelete && <DeleteObjectDialog object={objectToDelete} isDeleting={deletingID === objectToDelete.id} error={deleteError} onClose={() => setObjectToDelete(null)} onDelete={() => void handleDelete()} />}
     </div>
@@ -369,64 +432,6 @@ function ObjectLoading() {
         </div>
       ))}
     </div>
-  )
-}
-
-function UploadDialog({ isUploading, onClose, onUpload }: { isUploading: boolean; onClose: () => void; onUpload: (file: File, key: string) => Promise<void> }) {
-  const [file, setFile] = useState<File | null>(null)
-  const [key, setKey] = useState('')
-  const [error, setError] = useState('')
-
-  function selectFile(nextFile: File | undefined) {
-    if (!nextFile) return
-    setFile(nextFile)
-    setKey(nextFile.name)
-    setError('')
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setError('')
-    if (!file) {
-      setError('Choose a file to upload.')
-      return
-    }
-    if (!key || new TextEncoder().encode(key).length > 1024 || key.includes('\0')) {
-      setError('Object keys must contain 1–1024 UTF-8 bytes and cannot contain a null character.')
-      return
-    }
-    try {
-      await onUpload(file, key)
-    } catch (uploadError) {
-      setError(errorMessage(uploadError))
-    }
-  }
-
-  return (
-    <DialogFrame onClose={isUploading ? undefined : onClose} labelledBy="upload-object-title">
-      <div className="mb-5 flex size-11 items-center justify-center rounded-xl bg-[#e7f3ec] text-[#167b62]"><Icon name="upload" className="size-5" /></div>
-      <h2 id="upload-object-title" className="text-xl font-semibold tracking-[-0.03em] text-[#19372b]">Upload an object</h2>
-      <p className="mt-1.5 text-sm leading-6 text-[#7d8c84]">The browser sends the file as a binary stream. The storage API calculates its SHA-256 checksum and validates replicated chunks.</p>
-      <form className="mt-6 space-y-4" onSubmit={(event) => void submit(event)}>
-        <label className="block">
-          <span className="mb-2 block text-xs font-semibold text-[#475b50]">File</span>
-          <input type="file" onChange={(event) => selectFile(event.target.files?.[0])} disabled={isUploading} className="block w-full rounded-xl border border-[#dfe7e1] bg-[#fbfcfb] px-3 py-2.5 text-sm text-[#607168] file:mr-3 file:rounded-lg file:border-0 file:bg-[#e8f3eb] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#27765d]" />
-          {file && <span className="mt-2 block text-xs text-[#839189]">{file.name} · {formatBytes(file.size)}</span>}
-        </label>
-        <label className="block">
-          <span className="mb-2 block text-xs font-semibold text-[#475b50]">Object key</span>
-          <input value={key} onChange={(event) => setKey(event.target.value)} disabled={isUploading} required maxLength={1024} placeholder="reports/annual-summary.pdf" className="h-11 w-full rounded-xl border border-[#dfe7e1] px-3.5 text-sm text-[#20362b] outline-none transition placeholder:text-[#aab5ae] focus:border-[#69a68c] focus:ring-4 focus:ring-[#198567]/10" />
-          <span className="mt-1.5 block text-[11px] text-[#97a39d]">Keys are case-sensitive. Use “/” to organize objects into prefixes.</span>
-        </label>
-        {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{error}</p>}
-        <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-4">
-          <button type="button" onClick={onClose} disabled={isUploading} className="h-10 rounded-lg px-4 text-sm font-semibold text-[#718078] hover:bg-[#f4f7f4] disabled:opacity-50">Cancel</button>
-          <button type="submit" disabled={isUploading || !file} className="inline-flex h-10 min-w-28 items-center justify-center gap-2 rounded-lg bg-[#167b62] px-4 text-sm font-semibold text-white transition hover:bg-[#116b55] disabled:opacity-60">
-            {isUploading ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Uploading</> : 'Upload file'}
-          </button>
-        </div>
-      </form>
-    </DialogFrame>
   )
 }
 

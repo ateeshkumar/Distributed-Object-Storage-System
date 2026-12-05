@@ -14,6 +14,17 @@ docker compose logs -f api
 
 The root Compose file starts PostgreSQL, the API, and three storage nodes. The API waits for PostgreSQL, applies embedded versioned migrations, and then reports healthy. Storage nodes register through authenticated heartbeats. The API is available at `http://localhost:8080`.
 
+### Run with one storage node
+
+For the single-node object-storage milestone, set `REPLICATION_FACTOR=1` in the root `.env` file, then start only PostgreSQL, the API, and one storage node:
+
+```powershell
+docker compose up --build -d postgres api storage-node-1
+docker compose ps
+```
+
+In this mode, an object write is acknowledged after the single healthy node stores each checksummed chunk. This mode has no replica redundancy; use the default three-node stack when you need replicated writes.
+
 For local development, copy `.env.example` to `.env` and change the values as needed. Defaults are development-only. `docker compose down` retains named data volumes; `docker compose down -v` deletes them.
 
 The end-to-end Compose setup is the supported local run path. For auth/bucket-only Go development, start PostgreSQL with `docker compose up -d postgres`, set `DATABASE_URL`, `JWT_SECRET`, and `INTERNAL_TOKEN`, then run `go run ./cmd/api` here. Non-empty object writes need separately configured storage-node processes. Use Go 1.26.2 or newer.
@@ -67,7 +78,7 @@ Authenticated user routes require `Authorization: Bearer <access_token>`.
 | `GET` | `/api/v1/health`, `/api/v1/ready` | Liveness and PostgreSQL readiness |
 | `GET` | `/metrics` | Prometheus text metrics |
 
-Direct object upload uses the request body for bytes and a URL-encoded `key` query value. Multipart completion accepts an optional ordered `parts` list with each part number and expected SHA-256 checksum. The backend calculates the final object checksum from the stored part stream.
+Direct object upload uses the request body for bytes and a URL-encoded `key` query value. Multipart part writes are replaceable by part number, so clients can retry a part after a lost response. Session status returns uploaded part sizes and checksums for resume decisions. Completion accepts an optional ordered `parts` list with each part number and expected SHA-256 checksum; the backend calculates the final object checksum from the stored part stream and makes completion idempotent. Uploads expire after 24 hours. The maintenance worker checks sessions every 15 seconds, removes expired or aborted session rows after 24 hours, and storage garbage collection later removes unreferenced part chunks.
 
 ## Storage and recovery behavior
 

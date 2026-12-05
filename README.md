@@ -2,7 +2,7 @@
 
 ObjectStore is a learning project for building an S3-inspired distributed object storage system. It has a React + TypeScript storage console styled with Tailwind CSS and a Go REST API backed by PostgreSQL, with separate local-disk storage nodes for replicated object chunks.
 
-> **Current status:** The backend includes registration/login, owner-scoped buckets, versioned objects, streamed uploads/downloads, byte ranges, resumable multipart uploads, SHA-256 chunk validation, replicated storage across three Docker nodes, node health/heartbeats, background repair, and metrics. The Tailwind frontend supports bucket management and an object explorer for binary upload/download, metadata, checksums, prefix filtering, and deletion. The Compose stack runs PostgreSQL, the API, and three storage nodes.
+> **Current status:** The backend includes registration/login, owner-scoped buckets, versioned objects, streamed uploads/downloads, byte ranges, resumable multipart uploads, SHA-256 chunk validation, replicated storage across three Docker nodes, node health/heartbeats, background repair, and metrics. The Tailwind frontend supports bucket management, object browsing, binary and resumable multipart uploads, downloads, metadata, checksums, prefix filtering, and deletion. The Compose stack runs PostgreSQL, the API, and three storage nodes.
 
 ## Project layout
 
@@ -32,7 +32,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Compose builds both Go executables, starts PostgreSQL, waits for database readiness, starts the API, then starts three storage nodes. The API applies embedded migrations at startup. After the containers become healthy, the API is at `http://localhost:8080`; the frontend development server can use it through the `/api` Vite proxy.
+Compose builds both Go executables, starts PostgreSQL, waits for database readiness, starts the API, then starts three storage nodes. The API applies embedded migrations at startup. After the containers become healthy, the API is at `http://localhost:8080`; the frontend development server can use it through the `/api` Vite proxy. For the single-node object-storage mode, see [Backend/README.md](Backend/README.md) for the `REPLICATION_FACTOR=1` Compose command.
 
 The default database password and signing tokens are for local development only. To override them, copy `.env.example` to `.env` and change the values before starting. PostgreSQL is published only on `127.0.0.1:5433` by default; set `POSTGRES_PORT` in `.env` if that host port is also occupied. The API connects to PostgreSQL over the Compose network on port `5432`, and storage-node ports are internal to that network. Passkeys default to the local Vite origin `http://localhost:5173` with relying-party ID `localhost`; set `WEBAUTHN_ORIGIN` and `WEBAUTHN_RP_ID` to your deployed HTTPS frontend origin and host when deploying.
 
@@ -145,13 +145,13 @@ npm.cmd install
 npm.cmd run dev
 ```
 
-Vite prints the local development URL in the terminal. The dev server proxies `/api/*` calls to the Go API at `http://localhost:8080`. The console supports registration, login, bucket management, and object browsing, upload, download, metadata, checksum, and deletion workflows. Downloads stream to disk in browsers with the File System Access API; other browsers use a memory-buffered fallback.
+Vite prints the local development URL in the terminal. The dev server proxies `/api/*` calls to the Go API at `http://localhost:8080`. The console supports registration, login, bucket management, and object browsing, direct or resumable multipart upload, download, metadata, checksum, and deletion workflows. Multipart sessions retry failed parts, verify SHA-256 checksums, and can resume after closing the dialog or browser by selecting the same file from the **Resumable uploads** panel. Downloads stream to disk in browsers with the File System Access API; other browsers use a memory-buffered fallback.
 
 ## Planned next milestones
 
 1. Add API keys and bucket-level access policies.
-2. Add frontend multipart upload and resume controls using the existing multipart API.
-3. Add Prometheus/Grafana dashboards, load and failure testing, and benchmark documentation.
+2. Add Prometheus/Grafana dashboards.
+3. Run load and failure testing and document benchmarks.
 
 See `Distributed_Object_Storage_Project_Roadmap.docx` for the full project blueprint and acceptance checklist.
 
