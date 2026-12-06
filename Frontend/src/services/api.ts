@@ -1,4 +1,4 @@
-import type { AuthSession, Bucket, MultipartCompletionPart, MultipartUploadStart, MultipartUploadStatus, ObjectPage, Passkey, StoredObject, UploadedPart } from '../types/api'
+import type { AuthSession, Bucket, MonitoringHealth, MultipartCompletionPart, MultipartUploadStart, MultipartUploadStatus, ObjectPage, Passkey, StorageNodesResponse, StoredObject, UploadedPart } from '../types/api'
 import type { PasskeyCreationOptionsJSON, PasskeyRequestOptionsJSON, SerializedPasskeyCredential } from '../features/auth/webauthn'
 
 export class ApiError extends Error {
@@ -112,6 +112,14 @@ export function deletePasskey(token: string, id: string) {
 
 export function getBuckets(token: string) {
   return request<{ buckets: Bucket[] }>('/api/v1/buckets', { token })
+}
+
+export function getStorageNodes(token: string) {
+  return request<StorageNodesResponse>('/api/v1/nodes', { token })
+}
+
+export function getMonitoringHealth(token: string) {
+  return request<MonitoringHealth>('/api/v1/monitoring/health', { token })
 }
 
 export function createBucket(

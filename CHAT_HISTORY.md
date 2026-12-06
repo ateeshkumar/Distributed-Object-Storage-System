@@ -1,0 +1,252 @@
+﻿# ObjectStore Chat History and Handoff
+
+Captured: 2026-12-05 (Asia/Kolkata)
+
+This file is a portable handoff for another AI model or contributor. It records the requests, decisions, project state, and open issue from the conversation so far. The original roadmap remains in `Distributed_Object_Storage_Project_Roadmap.docx`; the S3-aligned revision is `Distributed_Object_Storage_Project_Roadmap_S3_Aligned.docx`. Append future decisions here when the project context changes.
+
+## Conversation history
+
+1. **User asked:** “read thi file” and referenced `Distributed_Object_Storage_Project_Roadmap.docx`.
+   - The document was read. It is a 10-week blueprint for an S3-inspired object-storage project using React + TypeScript + Vite, Go + Chi, PostgreSQL, optional Redis, local-disk storage nodes, replication, repair, and monitoring.
+   - The user explicitly said to distinguish instructions inside the attachment from the request. The roadmap is reference material; its checklist is not by itself authorization to implement every item.
+
+2. **User asked:** “goude me in backend”.
+   - The backend was initially a small Go entry point and `go.mod`.
+   - Guidance was given to add a Chi router and `GET /api/v1/health`, then run the API locally. The current API source now contains that health endpoint.
+
+3. **User asked:** “create one readme file in parrent folder”.
+   - Created the root `README.md` with project description, current implementation status, backend/frontend run instructions, current health endpoint, and planned milestones.
+   - After moving the API entry point, the backend command in the README was updated to `go run ./cmd/api`.
+
+4. **User asked:** “one git ingnore at root level”.
+   - Created a root `.gitignore` for environment files, Node/Vite artifacts, Go binaries and test artifacts, editor files, and OS files. `Frontend/.gitignore` also exists separately.
+
+5. **User asked why `git push -u origin main` failed.**
+   - Git commands in the workspace first reported “detected dubious ownership” because the folder is owned by the Windows account `Ateesh`, while the sandbox commands run as `CodexSandboxOffline`.
+   - Read-only checks were then run with a command-scoped `safe.directory` exception; no global Git config was changed.
+   - The branch was `main`; the last observed remote was `https://github.com/ateeshkumar/Distributed-Object-Storage-System.git`.
+
+6. **User provided this push error:**
+   ```text
+   fatal: the receiving end does not support this repository's hash algorithm
+   fatal: the remote end hung up unexpectedly
+   error: failed to push some refs to 'https://github.com/ateeshkumar/Distributed-Object-Storage-System.git'
+   ```
+   - `git rev-parse --show-object-format` in this workspace returned `sha1`.
+   - The error indicates the local and remote Git repositories use incompatible object hash formats. GitHub documents that different formats cannot exchange commits and a repository’s format cannot be changed after creation.
+   - Suggested remedy: create a new empty GitHub repository using SHA-1 (the default), then set the local `origin` URL to that repository and push. The issue was still unresolved at the last check: `origin` still showed the URL above. Check the actual remote URL and its hash format before retrying.
+   - This Git object format issue is separate from SHA-256 checksums used by the storage application for object data.
+
+7. **User asked:** “create full folder structure in backend”.
+   - Created the roadmap’s backend directories and `.gitkeep` markers for empty directories.
+   - Moved the API entry point from `Backend/main.go` to `Backend/cmd/api/main.go` and updated the root README run command.
+
+8. **User asked:** “create one file where you have to store all chat histry so that we can use by any model”.
+   - This file is the requested portable project history and handoff.
+
+9. **User asked:** “devide the backend task into multiple parts”.
+   - Added an eight-phase backend plan to this file, from API/database foundations through storage, replication, and operations.
+
+10. **User asked to start Phase 2, Database foundation.**
+    - Added PostgreSQL Compose setup, a `pgxpool`, embedded SQL migrations for users/buckets/objects, and a database readiness endpoint. Updated the root README with local run instructions.
+
+11. **User asked for Phase 3, Users and buckets.**
+    - Added registration/login, bcrypt password hashing, one-hour HS256 bearer tokens, protected owner-scoped bucket list/create/delete routes, and bucket name validation. Updated the README and this handoff. No tests or database-backed request flow have been run.
+
+12. **User asked:** “now complete these work in frontend and use tailwind css”.
+    - Replaced the Vite starter screen with a Tailwind storage console for registration/login and authenticated bucket management. Added Vite API proxying and updated frontend/root documentation. The production build passed; no test suite or live API flow was run.
+
+13. **User asked:** “maintain folder structure in frotned also”.
+    - Reorganized the frontend into the roadmap's app, components, features, pages, hooks, services, store, types, and utils structure. Active authentication and bucket screens moved into their respective feature/page folders; unused roadmap folders have `.gitkeep` markers.
+
+14. **User asked:** “maintain the history and readme”.
+   - Refreshed the root README with the current project layout and links to the frontend guide and this handoff.
+   - Updated `Frontend/README.md` to describe the actual assets, reserved folders, and which screens/features are still planned.
+   - Keep this history and the README files aligned with future implementation changes.
+
+15. **User asked:** “now construct the backend fully and make on compose file which i can run directly from docker”.
+   - Implemented the object, multipart, node, replication, integrity, repair, quota, range-download, garbage-collection, and metrics paths described below.
+   - Added a root `docker-compose.yml` that builds the API and storage-node executable and runs PostgreSQL plus three storage nodes with named persistent volumes.
+   - Added a multi-target Go `Backend/Dockerfile`, root `.env.example`, and backend setup/API reference. The root and backend READMEs use `docker compose up --build -d`.
+   - The local Go build, `docker compose config`, and `docker compose build` for all services succeeded. The services were not started, so migrations and database-backed request flows still need a runtime check.
+
+## Current repository state
+
+```text
+.
+├── Backend/
+│   ├── cmd/{api/main.go,storage-node/main.go}
+│   ├── internal/
+│   │   ├── auth/{handler.go,http.go,token.go}
+│   │   ├── bucket/handler.go
+│   │   ├── chunk/node.go
+│   │   ├── config/config.go
+│   │   ├── metadata/postgres.go
+│   │   ├── monitoring/metrics.go
+│   │   ├── object/{handler.go,worker.go}
+│   │   ├── storage/{nodes_http.go,service.go}
+│   │   └── upload/{handler.go,worker.go}
+│   ├── migrations/{000001..000019, migrate.go}
+│   ├── Dockerfile
+│   ├── .dockerignore
+│   ├── README.md
+│   ├── go.mod
+│   └── go.sum
+├── docker-compose.yml
+├── .env.example
+├── .gitignore
+├── CHAT_HISTORY.md
+├── README.md
+├── Frontend/
+│   └── src/ (see `Frontend/README.md` for the full frontend map)
+└── Distributed_Object_Storage_Project_Roadmap.docx
+```
+
+### Implemented backend behavior
+
+- Go module is `Backend`; the Chi API listens on port `8080` and the separate storage-node executable listens on `9090`.
+- The API includes request IDs/logging/recovery, liveness/readiness, graceful shutdown, PostgreSQL pooling, embedded checksummed migrations, bcrypt registration/login, and one-hour HS256 bearer tokens.
+- Bucket/object/upload routes are owner-scoped. Object versions support streamed upload/download, range reads, SHA-256 checksums, listing, quotas, and delete/restore behavior.
+- Multipart uploads support session creation, bounded part writes, retry by part replacement, status/resume, checksum verification, completion, abort, and expiry cleanup.
+- Storage nodes persist content-addressed chunks on disk and report health/capacity via authenticated heartbeats. Placement requires the configured number of distinct healthy replicas. Workers repair under-replicated data, verify stale replicas, and reclaim old unreferenced chunks.
+- Root `docker-compose.yml` runs PostgreSQL, the API, and three storage nodes. `/metrics` exposes Prometheus-format API counters.
+
+## Guidance from the roadmap
+
+Keep binary data on storage nodes and control-plane metadata in PostgreSQL. Stream large data rather than buffering whole objects. The roadmap is a project guide, not a substitute for the user's current request.
+
+## Open item for the next session
+
+Resolve the Git push hash-format mismatch. First inspect the current values:
+
+```powershell
+git remote -v
+git rev-parse --show-object-format
+```
+
+If the local repository is SHA-1 and the remote is SHA-256, use a new matching SHA-1 GitHub repository and update `origin` to its URL before pushing `main`. Do not assume the previous remote changed; the last observed `origin` still pointed at `Distributed-Object-Storage-System.git`.
+
+## Backend task breakdown
+
+Build the backend in these phases. Finish the deliverable for a phase before starting the next one.
+
+1. **API foundation** — Chi server, versioned routes, health endpoint, environment configuration, middleware, and graceful shutdown are implemented.
+2. **Database foundation** — PostgreSQL local setup, `pgxpool`, embedded versioned SQL migrations, migration checksums, and a database readiness endpoint are implemented. The first migrations create users, buckets, and objects metadata.
+3. **Users, authorization, and buckets** — Registration/login with bcrypt password hashes and one-hour HS256 bearer tokens, protected bucket list/create/delete endpoints, owner scoping, and bucket-name validation are implemented.
+4. **Object storage** — Direct streaming and multipart APIs, versions, quota accounting, SHA-256 chunks, HTTP range downloads, and disk-backed storage are implemented.
+5. **Multipart uploads** — Sessions, bounded parts, retry/resume, idempotent completion, abort, and expiration cleanup are implemented.
+6. **Storage-node control plane** — Separate storage-node executable, authenticated registration/heartbeats, health/capacity reporting, and node placement are implemented.
+7. **Replication, integrity, and repair** — Replica state, durability checks, periodic checksum verification, and repair are implemented.
+8. **Operational readiness** — Health endpoints, Prometheus metrics, Docker Compose deployment, and docs are implemented. API keys, bucket policies, Grafana dashboards, load/failure testing, and benchmark results remain.
+
+Core storage and replication are implemented. Remaining work is API keys/policies, frontend object/multipart workflows, dashboards, and operational/performance validation.
+
+## Database foundation implementation (2026-12-05)
+
+The user asked to start Phase 2. Added:
+
+- `Backend/deployments/docker/docker-compose.yml` for a local PostgreSQL 17 service, loopback-only host port, persistent named volume, and health check.
+- `Backend/internal/metadata/postgres.go` to parse `DATABASE_URL`, configure a `pgxpool` (maximum 10 connections), and verify connectivity.
+- `Backend/migrations/migrate.go` to apply embedded `.sql` migrations in filename order under a PostgreSQL advisory lock, recording checksums in `schema_migrations` and rejecting edits to already-applied migrations.
+- `Backend/migrations/000001_create_users.sql`, `000002_create_buckets.sql`, and `000003_create_objects.sql`.
+- API startup now requires `DATABASE_URL`, opens the pool, applies migrations, and provides `GET /api/v1/ready` (`503` if PostgreSQL is unavailable). `GET /api/v1/health` remains a process liveness check.
+- `Backend/go.mod` and `go.sum` now include `github.com/jackc/pgx/v5` v5.13.0. `go mod tidy` completed.
+- Root `README.md` includes commands to start PostgreSQL and run the API, plus a note that automatic startup migrations are for development.
+
+No database container or API process was started, and no tests were run. The setup still needs a local smoke check. Migration SQL files must each contain one SQL statement. Compose credentials are for local development only.
+
+
+## Users and buckets implementation (2026-12-05)
+
+The user asked to implement Phase 3. Added:
+
+- `Backend/internal/auth/token.go` for HS256 JWT issuance/validation, a one-hour expiry, a required 32-byte `JWT_SECRET`, bearer middleware, and authenticated user context.
+- `Backend/internal/auth/handler.go` and `http.go` for registration/login JSON endpoints, normalized email, bcrypt password hashes, duplicate-account handling, and bounded/strict JSON decoding.
+- `Backend/internal/bucket/handler.go` for authenticated bucket list/create/delete. SQL is scoped by the verified JWT subject; deletion is restricted to owned empty buckets. Quota bytes are optional and cannot be negative.
+- `Backend/migrations/000004_validate_bucket_names.sql` adds the DB bucket-name constraint without changing an earlier migration.
+- `Backend/cmd/api/main.go` wires public auth endpoints and protected bucket endpoints. `Backend/go.mod` now includes jwt v5 and `golang.org/x/crypto` for bcrypt; `go mod tidy` completed.
+- Root `README.md` documents registration/login, bearer tokens, bucket APIs, and local environment variables.
+
+No database container was started and no tests were run. A local request flow still needs to be checked. Registration rejects passwords below 8 or over 72 bytes. JWTs expire after one hour; there is no refresh/revocation endpoint yet.
+
+## Frontend implementation (2026-12-05)
+
+The user asked to complete the current frontend work and use Tailwind CSS. Added:
+
+- Tailwind CSS v4 and `@tailwindcss/vite`; configured the plugin and `@import "tailwindcss"`.
+- A responsive ObjectStore sign-in/create-account screen in `Frontend/src/features/auth/AuthScreen.tsx` and bucket workspace in `Frontend/src/pages/Buckets/BucketsPage.tsx`, with session routing in `Frontend/src/app/App.tsx`.
+- Registration/login API calls, session-scoped bearer token storage, readiness status, bucket search/list/create/delete, quota display, loading/empty/error states, and confirmation before deletion.
+- `Frontend/src/services/api.ts` and `Frontend/src/types/api.ts` for typed calls and API models.
+- Shared `components/ui`, `components/layout`, and `components/storage` folders; utility helpers in `Frontend/src/utils/format.ts`.
+- A Vite `/api` proxy to `http://localhost:8080`, avoiding CORS setup during local development.
+- Roadmap folders for hooks, store, future pages, and future object/multipart/replication features, with `.gitkeep` markers where implementation is pending.
+- Frontend and root README documentation.
+
+`npm.cmd run build` passed (TypeScript and Vite production bundle). No frontend test suite or database-backed API flow was run. The frontend uses `sessionStorage`; tokens are forgotten on sign-out/tab close, but the backend currently has no token revocation or refresh endpoint.
+
+## Docker PostgreSQL host-port conflict (2026-12-05)
+
+The user reported Docker failing to bind host port `127.0.0.1:5432` with a Windows socket permissions error while starting the full Compose stack. Changed the PostgreSQL host mapping to `127.0.0.1:${POSTGRES_PORT:-5433}:5432` and added `POSTGRES_PORT=5433` to `.env.example`. The container port stays `5432`, so the API's Compose-network `DATABASE_URL` remains `postgres:5432`. Updated the root README's host-run API URL and Compose guidance to use the new default and explain the override. If 5433 is also unavailable, set another free host port in `.env`.
+## Passkey and device biometric sign-in (2026-12-05)
+
+The user asked to add face unlock as another login option. Implemented this with WebAuthn/passkeys so face or fingerprint data stays on the device; the backend stores public credential records only. The device may use Face ID, Windows Hello, fingerprint, or its screen lock for local verification.
+
+- Added `github.com/go-webauthn/webauthn` v0.18.2 and configured the relying party with `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN`; Compose and `.env.example` default to `localhost` and `http://localhost:5173`.
+- Added migrations for credential storage and expiring, one-time registration/login ceremonies. Passkey sign-in uses discoverable credentials and does not require the user to enter an email. Credential ownership, user handle, challenge, origin, RP ID, signature, and user verification are checked through the WebAuthn library.
+- Added public passkey login options/verification routes plus authenticated routes to list, register, and remove credentials. Successful authentication stores updated authenticator counters.
+- Added a passkey sign-in option on the auth screen and a **Passkeys** management dialog in the workspace. Updated frontend/backend/root READMEs.
+- `go build ./...` passed with Go 1.26.2; `npm.cmd run build` passed; `docker compose config --quiet` passed (Docker emitted a warning that its user config file was inaccessible, but configuration validation returned success). No tests or live database/browser ceremony were run.
+
+To use locally, start the backend and PostgreSQL, run the frontend at `http://localhost:5173`, sign in with the password, then use **Passkeys** to enroll this device. The frontend requires HTTPS except on localhost. For deployment, set the relying-party ID to the frontend host and the exact allowed origin to the HTTPS frontend origin.
+- Removed the root .gitignore rule for CHAT_HISTORY.md so the requested project history can be versioned with the README.
+
+## S3-aligned roadmap update (2026-12-05)
+
+The user asked to revise the project roadmap to follow AWS S3 features. Created `Distributed_Object_Storage_Project_Roadmap_S3_Aligned.docx` because the original DOCX was open and could not be replaced. The existing source remains unchanged.
+
+- The revised roadmap sets a scoped S3-compatible API goal and explicitly avoids claiming full AWS service parity or AWS durability/availability guarantees.
+- It records the current Go/PostgreSQL, authentication/passkey, bucket/object, multipart, replicated storage, Compose, and React baseline, and distinguishes those custom features from missing S3 wire semantics.
+- It phases SigV4 and XML REST, core bucket/object operations, ListObjectsV2, multipart, versioning/delete markers, policy/security, lifecycle/storage classes, bucket replication, Object Lock, notifications, inventory, and operational acceptance criteria.
+- It includes links to official AWS references for the S3 API, listing, multipart limits, versioning, conditional requests, policies, security, lifecycle, replication, Object Lock, storage classes, and notifications.
+- Root `README.md` now points to the S3-aligned roadmap and its next implementation milestones. This roadmap edit does not implement the S3 gateway.
+
+## Object storage frontend (2026-12-05)
+
+The user asked to complete the frontend for the single-node object storage milestone. Implemented the browser workflows against the existing authenticated `/api/v1` object endpoints; this did not add S3 protocol support.
+
+- Added object API types and calls for paginated/prefix-filtered listing, binary upload, metadata retrieval, deletion, and download.
+- Added an Explorer view opened from each bucket, with object listing, prefix filters, pagination, upload-key editing, metadata details, checksum copy, and delete confirmation.
+- Uploads send the selected `File` as a binary request body rather than JSON. Downloads use a readable response stream and write directly to disk where the browser supports the File System Access API; other browsers use a normal browser download fallback.
+- The UI shows the server-calculated SHA-256 checksum, object size/type/version, and timestamps. The backend independently verifies chunks when reading them.
+- Updated root and frontend READMEs. `npm.cmd run build` passed (TypeScript and Vite); no test suite was added or run.
+
+## Single-node object storage backend review (2026-12-05)
+
+The user asked to check whether backend milestone 4 was complete and finish it if needed. Reviewed the existing custom object API and storage path:
+
+- Direct uploads stream the request body into bounded chunks, calculate per-chunk and full-object SHA-256 values, and publish metadata only after storage confirms the configured durability level.
+- Downloads stream stored chunks, support byte ranges, and require the storage node to verify each chunk checksum before serving it. Object metadata includes key, version, size, content type, checksum, and timestamps.
+- Owner-scoped metadata and version deletion endpoints already exist; deleting the current version restores the prior available version when one exists.
+- `REPLICATION_FACTOR=1` is supported. Added single-node Compose instructions to `Backend/README.md`; no backend code changes were required for this milestone.
+- `go test ./...` completed with all packages compiling; packages report no test files. No database-backed or live-node integration flow was run.
+
+## Multipart upload frontend (2026-12-05)
+
+The user asked to implement milestone 5: resumable multipart uploads with retries, completion, abort, and cleanup. The backend multipart endpoints and cleanup worker were already present, so the work connected the frontend to that custom API without adding S3 protocol behavior.
+
+- Added multipart API client types and calls for initiating sessions, reading upload status, sending binary part bodies, completing uploads, and aborting sessions. The existing direct upload path also accepts an abort signal.
+- Added a multipart transfer workflow that calculates SHA-256 for each part, reconciles saved part checksums on resume, skips matching parts, retries transient part failures up to three attempts, and submits the ordered checksums for idempotent completion.
+- Added a Tailwind upload dialog with progress, retry state, resumable session handling, pause-and-close, and explicit abort. Files at least 16 MiB default to multipart; smaller files can opt in, and empty files use direct upload.
+- The Explorer displays saved resumable sessions and offers resume or abort. Local storage contains session/file metadata only; the user must select the original file again to resume. Server sessions expire after 24 hours. The existing maintenance loop checks cleanup every 15 seconds, removes expired/aborted sessions after another 24 hours, and garbage collection later reclaims unreferenced part chunks.
+- Updated root, frontend, and backend READMEs and moved the frontend multipart milestone out of the planned list.
+- `npm.cmd run build` passed (TypeScript and Vite). Backend behavior was reviewed against its existing endpoints and cleanup worker; no backend code change or database-backed multipart flow was needed for this UI milestone.
+## Storage-node reporting and placement view (2026-12-06)
+
+The user asked for milestone 6: node registration, health/capacity reporting, and placement. The backend already registered nodes through authenticated heartbeats, reported stale nodes as offline, and placed replicas on distinct healthy nodes with adequate reported free space. Completed the remaining visibility work and added per-node placement counts.
+
+- Extended `GET /api/v1/nodes` with each node's count of recorded available replicas. Updated the shared node-list query in the storage service to return the same field.
+- Added typed frontend calls for node status and the authenticated monitoring health summary.
+- Added a Storage nodes view accessible from the bucket workspace. It refreshes every 10 seconds and shows healthy/offline status, last heartbeat, used and free capacity, recorded replica counts, and under-replicated chunk count.
+- Updated root, frontend, and backend READMEs. Node reporting and placement visibility are documented; the active Nodes page is in the frontend source map.
+- Removed the root `.gitignore` exclusion for this history file so it remains available for version control as requested.
+- `npm.cmd run build` passed. Backend `go build ./...` passed after redirecting its cache to the writable temp directory because the default Windows Go cache returned access denied. No tests or live database/Compose flow were run.

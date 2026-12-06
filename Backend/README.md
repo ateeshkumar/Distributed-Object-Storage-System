@@ -73,12 +73,14 @@ Authenticated user routes require `Authorization: Bearer <access_token>`.
 | `GET` | `/api/v1/uploads/{id}` | Read session state and uploaded part checksums |
 | `POST` | `/api/v1/uploads/{id}/complete` | Verify ordered parts and atomically publish the object |
 | `DELETE` | `/api/v1/uploads/{id}` | Abort an open multipart upload |
-| `GET` | `/api/v1/nodes` | View node heartbeat and capacity state |
+| `GET` | `/api/v1/nodes` | List heartbeat health, capacity, and recorded replica counts |
 | `GET` | `/api/v1/monitoring/health` | View DB, node, and replica health summary |
 | `GET` | `/api/v1/health`, `/api/v1/ready` | Liveness and PostgreSQL readiness |
 | `GET` | `/metrics` | Prometheus text metrics |
 
 Direct object upload uses the request body for bytes and a URL-encoded `key` query value. Multipart part writes are replaceable by part number, so clients can retry a part after a lost response. Session status returns uploaded part sizes and checksums for resume decisions. Completion accepts an optional ordered `parts` list with each part number and expected SHA-256 checksum; the backend calculates the final object checksum from the stored part stream and makes completion idempotent. Uploads expire after 24 hours. The maintenance worker checks sessions every 15 seconds, removes expired or aborted session rows after 24 hours, and storage garbage collection later removes unreferenced part chunks.
+
+Storage nodes register or refresh their records through an internal-token-authenticated heartbeat every 10 seconds. The API reports a node as offline after 30 seconds without a heartbeat and returns its configured capacity, reported disk usage, and available replica count. Chunk placement selects distinct healthy nodes that report enough free capacity, preferring nodes with more free space and using a stable per-chunk tie-break; background repair restores the configured replica count when capacity permits.
 
 ## Storage and recovery behavior
 

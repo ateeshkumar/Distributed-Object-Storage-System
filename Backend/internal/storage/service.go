@@ -574,7 +574,8 @@ func (s *Service) Nodes(ctx context.Context) ([]NodeStatus, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT id::text, name, base_url, capacity_bytes, used_bytes,
 			CASE WHEN last_heartbeat > NOW() - INTERVAL '30 seconds' THEN status ELSE 'offline' END,
-			last_heartbeat
+			last_heartbeat,
+			(SELECT COUNT(*) FROM chunk_replicas cr WHERE cr.node_id = storage_nodes.id AND cr.state = 'available')
 		FROM storage_nodes ORDER BY name
 	`)
 	if err != nil {
@@ -584,7 +585,7 @@ func (s *Service) Nodes(ctx context.Context) ([]NodeStatus, error) {
 	nodes := make([]NodeStatus, 0)
 	for rows.Next() {
 		var node NodeStatus
-		if err := rows.Scan(&node.ID, &node.Name, &node.URL, &node.CapacityBytes, &node.UsedBytes, &node.Status, &node.LastHeartbeat); err != nil {
+		if err := rows.Scan(&node.ID, &node.Name, &node.URL, &node.CapacityBytes, &node.UsedBytes, &node.Status, &node.LastHeartbeat, &node.ReplicaCount); err != nil {
 			return nil, err
 		}
 		nodes = append(nodes, node)

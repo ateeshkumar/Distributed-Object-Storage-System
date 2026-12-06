@@ -1,6 +1,6 @@
 ﻿# ObjectStore frontend
 
-The storage console uses React, TypeScript, Vite, and Tailwind CSS v4. It supports account registration and password or device-passkey login, private bucket management, and a bucket object explorer with binary and resumable multipart uploads, downloads, metadata, SHA-256 checksums, and deletion.
+The storage console uses React, TypeScript, Vite, and Tailwind CSS v4. It supports account registration and password or device-passkey login, private bucket management, a storage-node health/capacity view, and a bucket object explorer with binary and resumable multipart uploads, downloads, metadata, SHA-256 checksums, and deletion.
 
 ## Run locally
 
@@ -40,7 +40,7 @@ src/
 │   ├── Dashboard/    Planned
 │   ├── Explorer/     Bucket object explorer page
 │   ├── Uploads/      Planned
-│   ├── Nodes/        Planned
+│   ├── Nodes/        Node health, capacity, placement counts, and cluster replication health
 │   └── Monitoring/  Planned
 ├── hooks/            Reserved for shared React hooks
 ├── services/         Backend API client
@@ -49,4 +49,4 @@ src/
 └── utils/            Formatting and validation helpers
 ```
 
-The current console implements authentication, bucket management, direct object storage workflows, and resumable multipart uploads. Replication controls, dashboard, storage-node, and monitoring screens remain planned.
+The current console implements authentication, bucket management, direct and resumable object workflows, and storage-node health/capacity reporting. Node heartbeats refresh every 10 seconds in the view. Replication controls, dashboards, and detailed monitoring screens remain planned.

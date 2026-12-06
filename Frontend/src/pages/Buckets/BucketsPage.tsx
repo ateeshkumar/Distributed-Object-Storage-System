@@ -5,6 +5,7 @@ import type { AuthSession, Bucket } from '../../types/api'
 import { Icon } from '../../components/ui/Icon'
 import { PasskeySettings } from '../../features/auth/PasskeySettings'
 import ExplorerPage from '../Explorer/ExplorerPage'
+import NodesPage from '../Nodes/NodesPage'
 import { Brand } from '../../components/layout/Brand'
 import { BucketLoading, BucketRow, EmptyBuckets, StatCard } from '../../components/storage/BucketList'
 import { connectionLabel, errorMessage, expireSessionIfNeeded, formatBytes, isValidBucketName } from '../../utils/format'
@@ -26,6 +27,7 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
   const [showCreate, setShowCreate] = useState(false)
   const [bucketToDelete, setBucketToDelete] = useState<Bucket | null>(null)
   const [showPasskeys, setShowPasskeys] = useState(false)
+  const [showNodes, setShowNodes] = useState(false)
   const [selectedBucket, setSelectedBucket] = useState<Bucket | null>(null)
 
   const token = session.access_token
@@ -160,6 +162,15 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
               Storage <span className="mx-2 text-[#bcc7c0]">/</span> <span className="text-[#52645c]">Buckets</span>
             </div>
             <div className="ml-auto flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setShowNodes(true)}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#dfe7e1] bg-white px-2.5 py-2 text-xs font-semibold text-[#486256] transition hover:border-[#a9c9b4] hover:text-[#167b62] sm:px-3"
+                aria-label="View storage nodes"
+              >
+                <Icon name="database" className="size-4" />
+                <span className="hidden sm:inline">Storage nodes</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setShowPasskeys(true)}
@@ -330,6 +341,7 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
         />
       )}
       {showPasskeys && <PasskeySettings token={token} onClose={() => setShowPasskeys(false)} />}
+      {showNodes && <NodesPage token={token} onClose={() => setShowNodes(false)} onSignOut={onSignOut} />}
       {selectedBucket && <ExplorerPage bucket={selectedBucket} session={session} onClose={() => setSelectedBucket(null)} onSignOut={onSignOut} />}
     </div>
   )

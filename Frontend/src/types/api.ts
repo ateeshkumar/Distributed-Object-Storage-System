@@ -72,3 +72,25 @@ export interface Passkey {
   last_used_at: string | null
 }
 
+export interface StorageNode {
+  id: string
+  name: string
+  url: string
+  status: string
+  capacity_bytes: number
+  used_bytes: number
+  replica_count: number
+  last_heartbeat: string | null
+}
+
+export interface StorageNodesResponse {
+  nodes: StorageNode[]
+}
+
+export interface MonitoringHealth {
+  status: 'ready' | 'degraded'
+  database: 'ready' | 'unavailable'
+  healthy_nodes: number
+  under_replicated_chunks: number
+}
+
