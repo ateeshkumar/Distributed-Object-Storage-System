@@ -33,9 +33,9 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Compose builds both Go executables, starts PostgreSQL, waits for database readiness, starts the API, then starts three storage nodes. The API applies embedded migrations at startup. After the containers become healthy, the API is at `http://localhost:8080`; the frontend development server can use it through the `/api` Vite proxy. For the single-node object-storage mode, see [Backend/README.md](Backend/README.md) for the `REPLICATION_FACTOR=1` Compose command.
+Compose builds both Go executables, starts PostgreSQL, waits for database readiness, starts the API, then starts three storage nodes. The API applies embedded migrations at startup. After the containers become healthy, the API is at `http://localhost:18080`; the frontend development server can use it through the `/api` Vite proxy. For the single-node object-storage mode, see [Backend/README.md](Backend/README.md) for the `REPLICATION_FACTOR=1` Compose command.
 
-The default database password and signing tokens are for local development only. To override them, copy `.env.example` to `.env` and change the values before starting. PostgreSQL is published only on `127.0.0.1:5433` and the API only on `127.0.0.1:8080` by default; change `POSTGRES_PORT` or `API_PORT` if those host ports are occupied. The API connects to PostgreSQL over the Compose network on port `5432`, and storage-node ports are internal to that network. Passkeys default to the local Vite origin `http://localhost:5173` with relying-party ID `localhost`; set `WEBAUTHN_ORIGIN` and `WEBAUTHN_RP_ID` to your deployed HTTPS frontend origin and host when deploying. See [docs/OPERATIONS.md](docs/OPERATIONS.md) for deployment and backup guidance.
+The default database password and signing tokens are for local development only. To override them, copy `.env.example` to `.env` and change the values before starting. PostgreSQL is published only on `127.0.0.1:5433` and the API only on `127.0.0.1:18080` by default; change `POSTGRES_PORT` or `API_PORT` if those host ports are occupied. The frontend Vite proxy reads `API_PORT` from the root `.env` file. The API connects to PostgreSQL over the Compose network on port `5432`, and storage-node ports are internal to that network. Passkeys default to the local Vite origin `http://localhost:5173` with relying-party ID `localhost`; set `WEBAUTHN_ORIGIN` and `WEBAUTHN_RP_ID` to your deployed HTTPS frontend origin and host when deploying. See [docs/OPERATIONS.md](docs/OPERATIONS.md) for deployment and backup guidance.
 
 Stop the containers while keeping persistent data with `docker compose down`. `docker compose down -v` also removes the PostgreSQL and storage-node data volumes.
 
@@ -83,10 +83,10 @@ Example registration and bucket request from PowerShell:
 
 ```powershell
 $body = @{ email = "dev@example.com"; password = "correct-horse-battery" } | ConvertTo-Json
-$session = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/auth/register" -ContentType "application/json" -Body $body
+$session = Invoke-RestMethod -Method Post -Uri "http://localhost:18080/api/v1/auth/register" -ContentType "application/json" -Body $body
 $headers = @{ Authorization = "Bearer $($session.access_token)" }
 
-$bucket = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/buckets" -Headers $headers -ContentType "application/json" -Body (@{ name = "my-files" } | ConvertTo-Json)
+$bucket = Invoke-RestMethod -Method Post -Uri "http://localhost:18080/api/v1/buckets" -Headers $headers -ContentType "application/json" -Body (@{ name = "my-files" } | ConvertTo-Json)
 ```
 
 ### Bucket endpoints
@@ -103,7 +103,7 @@ Bucket names must be 3–63 lowercase letters, numbers, dots, or hyphens; they m
 
 ### Object endpoints
 
-All object routes require a bearer token and enforce bucket ownership. Direct upload sends the object bytes as the request body; the key is URL-encoded in the `key` query parameter.
+Owner object routes require a bearer token and enforce bucket ownership. Direct upload sends the object bytes as the request body; the key is URL-encoded in the `key` query parameter. Public share URLs are the exception and require a secret share token.
 
 | Method | Path | Description |
 | --- | --- | --- |
@@ -112,6 +112,9 @@ All object routes require a bearer token and enforce bucket ownership. Direct up
 | `GET` | `/api/v1/buckets/{bucketID}/objects/versions?key={key}` | List versions of one object key |
 | `GET` | `/api/v1/objects/{id}` | Read object metadata |
 | `GET` | `/api/v1/objects/{id}/download` | Stream object bytes; supports one HTTP `Range` |
+| `POST` | `/api/v1/objects/{id}/shares` | Create a public read link for the object's key |
+| `DELETE` | `/api/v1/objects/{id}/shares` | Revoke all public links for the object's key |
+| `GET` | `/api/v1/shared/{token}?v=1` | Publicly stream the selected object version; omit `v` for latest |
 | `DELETE` | `/api/v1/objects/{id}` | Delete a version and restore the preceding version if needed |
 | `GET` | `/api/v1/nodes` | List storage-node status and capacity |
 
@@ -120,11 +123,11 @@ Example upload and range download:
 ```powershell
 $file = "./sample.bin"
 $key = [uri]::EscapeDataString("reports/sample.bin")
-$object = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/buckets/$($bucket.id)/objects?key=$key" -Headers $headers -ContentType "application/octet-stream" -InFile $file
-Invoke-WebRequest -Method Get -Uri "http://localhost:8080/api/v1/objects/$($object.id)/download" -Headers $headers -OutFile "./download.bin"
+$object = Invoke-RestMethod -Method Post -Uri "http://localhost:18080/api/v1/buckets/$($bucket.id)/objects?key=$key" -Headers $headers -ContentType "application/octet-stream" -InFile $file
+Invoke-WebRequest -Method Get -Uri "http://localhost:18080/api/v1/objects/$($object.id)/download" -Headers $headers -OutFile "./download.bin"
 ```
 
-Object version identity is the exact bucket and object key. Each successful upload to the same key creates the next version, even if the bytes are identical; a different key starts a separate version sequence. The Explorer shows the current version, reports the version number after upload, and provides **History** to list and download older versions.
+Object version identity is the exact bucket and object key. Each successful upload to the same key creates the next version, even if the bytes are identical; a different key starts a separate version sequence. The Explorer shows the current version, reports the version number after upload, and provides **History** to list and download older versions. **Share** creates a direct read URL such as `http://localhost:18080/api/v1/shared/{token}?v=1`; anyone with the link can read available versions of that key. Use **Disable all links** to revoke the key's share links. Share URLs are bearer credentials.
 
 ### Multipart upload endpoints
 
@@ -148,7 +151,7 @@ npm.cmd install
 npm.cmd run dev
 ```
 
-Vite prints the local development URL in the terminal. The dev server proxies `/api/*` calls to the Go API at `http://localhost:8080`. The console supports registration, login, bucket management, and object browsing, direct or resumable multipart upload, folder upload with nested object-key paths, download, metadata, checksum, and deletion workflows. Multipart sessions retry failed parts, verify SHA-256 checksums, and can resume after closing the dialog or browser by selecting the same file from the **Resumable uploads** panel. Downloads stream to disk in browsers with the File System Access API; other browsers use a memory-buffered fallback.
+Vite prints the local development URL in the terminal. The dev server proxies `/api/*` calls to the Go API using the root `.env` file's `API_PORT` (default `18080`). The console supports registration, login, bucket management, and object browsing, direct or resumable multipart upload, folder upload with nested object-key paths, download, metadata, checksum, and deletion workflows. Multipart sessions retry failed parts, verify SHA-256 checksums, and can resume after closing the dialog or browser by selecting the same file from the **Resumable uploads** panel. Downloads stream to disk in browsers with the File System Access API; other browsers use a memory-buffered fallback.
 
 ## Planned next milestones
 

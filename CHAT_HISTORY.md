@@ -286,3 +286,22 @@ The user asked that re-uploading the same file create the next version. The back
 - Added a typed call to the existing owner-scoped versions endpoint. The history dialog shows version, creation time, size, current status, and allows downloading older versions; it supports loading older pages.
 - Documented that bucket plus exact object key defines the version sequence: the same key increments, a different key starts its own sequence. Updated root, backend, frontend READMEs.
 - `npm.cmd run build` passed, and `git diff --check` passed. No database-backed upload/version flow was run.
+
+## Versioned object share links (2026-12-06)
+
+The user asked for direct GET access to shared object data with version selection such as `?v=1`.
+
+- Added random 256-bit share tokens. PostgreSQL stores only their SHA-256 digests. Owner-authenticated endpoints create share links and revoke every active link for an exact bucket/key.
+- Added public `GET /api/v1/shared/{token}?v={version}`. Omitting `v` serves the latest available version; a positive value selects that version. The route streams object bytes and retains range-download support. Revoked or unknown tokens return 404.
+- Added Share actions for current and historical versions in the Explorer. It creates and copies a direct read URL, and **Disable all links** revokes links for the key. Added backend, frontend, root README, and operations security documentation.
+- `npm.cmd run build` and `go build ./...` passed. Go build used a writable temp cache after the default cache path returned access denied. No live database migration, link creation, or public download was run.
+
+## Guard missing storage-node counters (2026-12-06)
+
+The user reported a `NodeCard` crash because `replica_count` was missing in the received node payload. Made the three replica counters optional in the frontend API type and render a dash when a node response omits or returns an invalid counter. Current backend responses continue to display localized counts. `npm.cmd run build` passed; no tests were run.
+
+## Move the API host port after a Windows bind failure (2026-12-06)
+
+The user reported Docker could not bind `127.0.0.1:8080`. No process was listening on 8080 and Windows did not report it as excluded. Changed the default published API host port to `8081` while keeping the container port at `8080`; updated `.env.example`, READMEs, and operations/performance command examples. Vite now loads `API_PORT` from the repository-root `.env` so the development proxy follows the Compose port.
+
+- A local bind probe passed on `127.0.0.1:8081`, `docker compose config --quiet` passed (Docker emitted a warning about inaccessible user config), and `npm.cmd run build` passed.

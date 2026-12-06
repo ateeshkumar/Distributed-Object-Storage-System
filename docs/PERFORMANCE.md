@@ -27,7 +27,7 @@ Bucket quota failures occur at object publication and return `413`; quotas measu
 Set these values to an existing test account's token and bucket. Create the data file before measuring; this example creates a 128 MiB zero-filled file outside the timed upload request.
 
 ```powershell
-$baseUrl = "http://127.0.0.1:8080"
+$baseUrl = "http://127.0.0.1:8081"
 $accessToken = "<test-account-access-token>"
 $bucketId = "<test-bucket-id>"
 $filePath = Join-Path $env:TEMP "objectstore-bench-128MiB.bin"

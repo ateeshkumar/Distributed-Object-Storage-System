@@ -59,7 +59,14 @@ func RegisterRoutes(router chi.Router, db *pgxpool.Pool, storageService *storage
 	router.Get("/api/v1/buckets/{bucketID}/objects/versions", handler.versions)
 	router.Get("/api/v1/objects/{id}", handler.metadata)
 	router.Get("/api/v1/objects/{id}/download", handler.download)
+	router.Post("/api/v1/objects/{id}/shares", handler.createShare)
+	router.Delete("/api/v1/objects/{id}/shares", handler.revokeShares)
 	router.Delete("/api/v1/objects/{id}", handler.delete)
+}
+
+func RegisterPublicRoutes(router chi.Router, db *pgxpool.Pool, storageService *storage.Service) {
+	handler := &Handler{db: db, storage: storageService}
+	router.Get("/api/v1/shared/{token}", handler.sharedDownload)
 }
 
 func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
@@ -404,6 +411,10 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, status, map[string]string{"error": "could not load object"})
 		return
 	}
+	h.streamObject(w, r, object, objectID)
+}
+
+func (h *Handler) streamObject(w http.ResponseWriter, r *http.Request, object Object, objectID string) {
 	start, end, partial, rangeErr := parseRange(r.Header.Get("Range"), object.SizeBytes)
 	if rangeErr != nil {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", object.SizeBytes))

@@ -12,7 +12,7 @@ docker compose ps
 docker compose logs -f api
 ```
 
-The root Compose file starts PostgreSQL, the API, and three storage nodes. The API waits for PostgreSQL, applies embedded versioned migrations, and then reports healthy. Storage nodes register through authenticated heartbeats. The API is available at `http://localhost:8080`.
+The root Compose file starts PostgreSQL, the API, and three storage nodes. The API waits for PostgreSQL, applies embedded versioned migrations, and then reports healthy. Storage nodes register through authenticated heartbeats. The API is available at `http://localhost:18080` on the host and listens on port `8080` inside the Compose network.
 
 ### Run with one storage node
 
@@ -67,6 +67,8 @@ Authenticated user routes require `Authorization: Bearer <access_token>`.
 | `GET` | `/api/v1/buckets/{bucketID}/objects/versions?key={key}` | List available versions for an object key |
 | `GET` | `/api/v1/objects/{id}` | Read an owned object version |
 | `GET` | `/api/v1/objects/{id}/download` | Stream a verified object; supports one byte range |
+| `POST` | `/api/v1/objects/{id}/shares` | Create a public read link for the object's key |
+| `DELETE` | `/api/v1/objects/{id}/shares` | Revoke all public links for the object's key |
 | `DELETE` | `/api/v1/objects/{id}` | Delete an owned version; restore the previous latest version when applicable |
 | `POST` | `/api/v1/uploads` | Begin a 24-hour multipart upload |
 | `PUT` | `/api/v1/uploads/{id}/parts/{partNumber}` | Upload or retry a part |
@@ -77,6 +79,8 @@ Authenticated user routes require `Authorization: Bearer <access_token>`.
 | `GET` | `/api/v1/monitoring/health` | View DB, node, and replica health summary |
 | `GET` | `/api/v1/health`, `/api/v1/ready` | Liveness and PostgreSQL readiness |
 | `GET` | `/metrics` | Prometheus text metrics |
+
+Public share URLs use `GET /api/v1/shared/{token}?v={version}` and do not require authentication. Omit `v` to read the latest version; a positive `v` selects that available version. A share token grants read access to all available versions of its exact bucket/key until the owner revokes links for that key. Treat the URL like a credential and serve it only over HTTPS outside local development.
 
 Direct object upload uses the request body for bytes and a URL-encoded `key` query value. Multipart part writes are replaceable by part number, so clients can retry a part after a lost response. Session status returns uploaded part sizes and checksums for resume decisions. Completion accepts an optional ordered `parts` list with each part number and expected SHA-256 checksum; the backend calculates the final object checksum from the stored part stream and makes completion idempotent. Uploads expire after 24 hours. The maintenance worker checks sessions every 15 seconds, removes expired or aborted session rows after 24 hours, and storage garbage collection later removes unreferenced part chunks.
 

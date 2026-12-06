@@ -5,7 +5,7 @@ import { FolderUploadDialog } from '../../features/objects/FolderUploadDialog'
 import { MultipartUploadDialog } from '../../features/multipart/MultipartUploadDialog'
 import { multipartStorageKey, readMultipartSessions, removeMultipartSession, upsertMultipartSession, writeMultipartSessions, type SavedMultipartUpload } from '../../features/multipart/sessions'
 import { ChecksumValue } from '../../features/objects/ChecksumValue'
-import { abortMultipartUpload, ApiError, deleteObject, downloadObject, getObjectMetadata, getObjects, getObjectVersions, uploadObject } from '../../services/api'
+import { abortMultipartUpload, ApiError, buildObjectShareUrl, createObjectShare, deleteObject, downloadObject, getObjectMetadata, getObjects, getObjectVersions, revokeObjectShares, uploadObject } from '../../services/api'
 import type { AuthSession, Bucket, ObjectPage, StoredObject } from '../../types/api'
 import { errorMessage, expireSessionIfNeeded, formatBytes, formatDate } from '../../utils/format'
 
@@ -33,6 +33,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
   const [showFolderUpload, setShowFolderUpload] = useState(false)
   const [selectedObject, setSelectedObject] = useState<StoredObject | null>(null)
   const [versionsObject, setVersionsObject] = useState<StoredObject | null>(null)
+  const [shareObject, setShareObject] = useState<StoredObject | null>(null)
   const [objectToDelete, setObjectToDelete] = useState<StoredObject | null>(null)
   const [deleteError, setDeleteError] = useState('')
   const [deletingID, setDeletingID] = useState<string | null>(null)
@@ -349,7 +350,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
             )}
 
             <div className="mt-5 overflow-hidden rounded-2xl border border-[#e2eae4] bg-white shadow-[0_8px_28px_rgba(26,53,42,0.035)]">
-              <div className="hidden grid-cols-[minmax(220px,1.5fr)_minmax(150px,0.8fr)_110px_minmax(160px,1fr)_132px] gap-4 border-b border-[#edf1ee] bg-[#fbfcfb] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.13em] text-[#98a49e] lg:grid xl:px-6">
+              <div className="hidden grid-cols-[minmax(220px,1.5fr)_minmax(150px,0.8fr)_110px_minmax(160px,1fr)_minmax(180px,auto)] gap-4 border-b border-[#edf1ee] bg-[#fbfcfb] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.13em] text-[#98a49e] lg:grid xl:px-6">
                 <span>Object key</span><span>Content type</span><span>Size</span><span>SHA-256 checksum</span><span className="text-right">Actions</span>
               </div>
               {isLoading ? (
@@ -364,6 +365,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
                       deleting={deletingID === object.id}
                       onMetadata={() => setSelectedObject(object)}
                       onVersions={() => setVersionsObject(object)}
+                      onShare={() => setShareObject(object)}
                       onDownload={() => void handleDownload(object)}
                       onDelete={() => { setDeleteError(''); setObjectToDelete(object) }}
                     />
@@ -403,7 +405,8 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
       {showUpload && <MultipartUploadDialog key={resumeUpload?.upload_id ?? 'new'} token={session.access_token} bucket={bucket} existingSession={resumeUpload} onDirectUpload={handleDirectUpload} onSession={saveMultipartSession} onAbortSession={handleAbortMultipart} onComplete={handleUploadComplete} onFailure={handleRequestError} onClose={() => { setShowUpload(false); setResumeUpload(undefined) }} />}
       {showFolderUpload && <FolderUploadDialog token={session.access_token} bucket={bucket} savedSessions={multipartSessions} onDirectUpload={handleDirectUpload} onSession={saveMultipartSession} onMultipartComplete={forgetMultipartSession} onFailure={handleRequestError} onFinished={handleFolderUploadFinished} onClose={handleFolderUploadClosed} />}
       {selectedObject && <MetadataDialog token={session.access_token} object={selectedObject} onClose={() => setSelectedObject(null)} onUnauthorized={onSignOut} />}
-      {versionsObject && <VersionHistoryDialog key={versionsObject.id} token={session.access_token} bucketID={bucket.id} object={versionsObject} onClose={() => setVersionsObject(null)} onUnauthorized={onSignOut} />}
+      {versionsObject && <VersionHistoryDialog key={versionsObject.id} token={session.access_token} bucketID={bucket.id} object={versionsObject} onClose={() => setVersionsObject(null)} onShare={(version) => { setVersionsObject(null); setShareObject(version) }} onUnauthorized={onSignOut} />}
+      {shareObject && <ShareDialog key={shareObject.id} token={session.access_token} object={shareObject} onClose={() => setShareObject(null)} onUnauthorized={onSignOut} />}
       {objectToDelete && <DeleteObjectDialog object={objectToDelete} isDeleting={deletingID === objectToDelete.id} error={deleteError} onClose={() => setObjectToDelete(null)} onDelete={() => void handleDelete()} />}
     </div>
   )
@@ -415,6 +418,7 @@ function ObjectRow({
   deleting,
   onMetadata,
   onVersions,
+  onShare,
   onDownload,
   onDelete,
 }: {
@@ -423,11 +427,12 @@ function ObjectRow({
   deleting: boolean
   onMetadata: () => void
   onVersions: () => void
+  onShare: () => void
   onDownload: () => void
   onDelete: () => void
 }) {
   return (
-    <div className="grid gap-3 px-4 py-4 transition hover:bg-[#fbfdfb] sm:px-5 lg:grid-cols-[minmax(220px,1.5fr)_minmax(150px,0.8fr)_110px_minmax(160px,1fr)_132px] lg:items-center lg:gap-4 xl:px-6">
+    <div className="grid gap-3 px-4 py-4 transition hover:bg-[#fbfdfb] sm:px-5 lg:grid-cols-[minmax(220px,1.5fr)_minmax(150px,0.8fr)_110px_minmax(160px,1fr)_minmax(180px,auto)] lg:items-center lg:gap-4 xl:px-6">
       <div className="flex min-w-0 items-start gap-3">
         <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#eef5ef] text-[#48856d]"><Icon name="file" className="size-4" /></span>
         <div className="min-w-0">
@@ -454,6 +459,9 @@ function ObjectRow({
         <button type="button" onClick={onMetadata} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62]" title="View object metadata">
           <Icon name="info" className="size-3.5" /><span className="lg:hidden xl:inline">Details</span>
         </button>
+        <button type="button" onClick={onShare} className="flex size-8 items-center justify-center rounded-lg text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62]" title="Create a public read link" aria-label={`Share ${object.key}`}>
+          <Icon name="share" className="size-4" />
+        </button>
         <button type="button" onClick={onDownload} disabled={downloading} className="flex size-8 items-center justify-center rounded-lg text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62] disabled:opacity-50" title={downloading ? 'Downloading object' : 'Download object'} aria-label={`Download ${object.key}`}>
           <Icon name="download" className={`size-4 ${downloading ? 'animate-bounce' : ''}`} />
         </button>
@@ -479,7 +487,7 @@ function ObjectLoading() {
   )
 }
 
-function VersionHistoryDialog({ token, bucketID, object, onClose, onUnauthorized }: { token: string; bucketID: string; object: StoredObject; onClose: () => void; onUnauthorized: () => void }) {
+function VersionHistoryDialog({ token, bucketID, object, onClose, onShare, onUnauthorized }: { token: string; bucketID: string; object: StoredObject; onClose: () => void; onShare: (version: StoredObject) => void; onUnauthorized: () => void }) {
   const [versions, setVersions] = useState<StoredObject[]>([])
   const [offset, setOffset] = useState(0)
   const [hasMore, setHasMore] = useState(false)
@@ -565,6 +573,9 @@ function VersionHistoryDialog({ token, bucketID, object, onClose, onUnauthorized
                   <button type="button" onClick={() => void downloadVersion(version)} disabled={downloadingID === version.id} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62] disabled:opacity-50" title={`Download version ${version.version}`} aria-label={`Download version ${version.version}`}>
                     <Icon name="download" className={`size-4 ${downloadingID === version.id ? 'animate-bounce' : ''}`} />
                   </button>
+                  <button type="button" onClick={() => onShare(version)} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62]" title={`Share version ${version.version}`} aria-label={`Share version ${version.version}`}>
+                    <Icon name="share" className="size-4" />
+                  </button>
                 </li>
               )
             })}
@@ -577,6 +588,81 @@ function VersionHistoryDialog({ token, bucketID, object, onClose, onUnauthorized
       )}
 
       <div className="mt-5 flex justify-end border-t border-[#edf1ee] pt-4">
+        <button type="button" onClick={onClose} className="h-10 rounded-lg bg-[#f1f5f2] px-4 text-sm font-semibold text-[#536a5d] hover:bg-[#e8efea]">Close</button>
+      </div>
+    </DialogFrame>
+  )
+}
+
+function ShareDialog({ token, object, onClose, onUnauthorized }: { token: string; object: StoredObject; onClose: () => void; onUnauthorized: () => void }) {
+  const [shareUrl, setShareUrl] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  async function createLink() {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const share = await createObjectShare(token, object.id)
+      setShareUrl(buildObjectShareUrl(share.share_path, object.version))
+    } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 401) onUnauthorized()
+      else setError(errorMessage(requestError))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1800)
+    } catch {
+      setError('Clipboard access is unavailable. Select and copy the link from the field.')
+    }
+  }
+
+  async function disableLinks() {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const result = await revokeObjectShares(token, object.id)
+      setShareUrl('')
+      setNotice(result.revoked ? `Disabled ${result.revoked} share link${result.revoked === 1 ? '' : 's'}.` : 'There were no active share links to disable.')
+    } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 401) onUnauthorized()
+      else setError(errorMessage(requestError))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <DialogFrame onClose={onClose} labelledBy="object-share-title">
+      <div className="mb-5 flex size-11 items-center justify-center rounded-xl bg-[#e7f3ec] text-[#167b62]"><Icon name="share" className="size-5" /></div>
+      <h2 id="object-share-title" className="break-all text-xl font-semibold tracking-[-0.03em] text-[#19372b]">Share object version</h2>
+      <p className="mt-1 break-all text-sm text-[#7d8c84]">{object.key} · version {object.version}</p>
+      <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">Anyone with this link can read this key’s available versions without signing in. Set <code>?v=N</code> in the URL to select a version. Revoke links here to stop future access.</p>
+
+      {shareUrl ? (
+        <div className="mt-5">
+          <label htmlFor="object-share-url" className="text-xs font-semibold text-[#51675a]">Direct read URL</label>
+          <input id="object-share-url" readOnly value={shareUrl} onFocus={(event) => event.currentTarget.select()} className="mt-2 h-11 w-full rounded-lg border border-[#dce7df] bg-[#fbfdfb] px-3 text-xs text-[#40574a] outline-none focus:border-[#7ba990]" />
+          <button type="button" onClick={() => void copyLink()} className="mt-2 inline-flex h-9 items-center gap-2 rounded-lg bg-[#e5f2ea] px-3 text-xs font-semibold text-[#167b62] hover:bg-[#d9ecdf]"><Icon name={copied ? 'check' : 'copy'} className="size-3.5" />{copied ? 'Copied' : 'Copy link'}</button>
+        </div>
+      ) : (
+        <button type="button" onClick={() => void createLink()} disabled={busy} className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-[#167b62] px-4 text-sm font-semibold text-white hover:bg-[#126a55] disabled:opacity-50">{busy ? 'Creating…' : 'Create read link'}</button>
+      )}
+
+      {notice && <p role="status" className="mt-3 text-xs text-emerald-700">{notice}</p>}
+      {error && <p role="alert" className="mt-3 text-xs text-rose-700">{error}</p>}
+      <div className="mt-6 flex flex-wrap justify-between gap-2 border-t border-[#edf1ee] pt-4">
+        <button type="button" onClick={() => void disableLinks()} disabled={busy} className="h-10 rounded-lg px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">{busy ? 'Working…' : 'Disable all links'}</button>
         <button type="button" onClick={onClose} className="h-10 rounded-lg bg-[#f1f5f2] px-4 text-sm font-semibold text-[#536a5d] hover:bg-[#e8efea]">Close</button>
       </div>
     </DialogFrame>

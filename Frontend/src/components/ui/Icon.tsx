@@ -20,6 +20,7 @@ export type IconName =
   | 'plus'
   | 'refresh'
   | 'search'
+  | 'share'
   | 'shield'
   | 'spark'
   | 'trash'
@@ -108,6 +109,14 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <circle cx="11" cy="11" r="7" />
       <path d="m20 20-4-4" />
+    </>
+  ),
+  share: (
+    <>
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <path d="m8.7 10.7 6.6-4.4m-6.6 7.4 6.6 4.4" />
     </>
   ),
   shield: (

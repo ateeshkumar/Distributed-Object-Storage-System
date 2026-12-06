@@ -42,6 +42,11 @@ export interface ObjectVersionPage {
   has_more: boolean
 }
 
+export interface ObjectShareCreated {
+  share_id: string
+  share_path: string
+}
+
 export interface UploadedPart {
   part_number: number
   size_bytes: number
@@ -86,9 +91,9 @@ export interface StorageNode {
   status: string
   capacity_bytes: number
   used_bytes: number
-  replica_count: number
-  failed_replica_count: number
-  verification_due_count: number
+  replica_count?: number
+  failed_replica_count?: number
+  verification_due_count?: number
   last_heartbeat: string | null
 }
 

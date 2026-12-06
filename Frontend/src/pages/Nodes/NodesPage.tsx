@@ -153,6 +153,9 @@ export default function NodesPage({ token, onClose, onSignOut }: NodesPageProps)
 
 function NodeCard({ node }: { node: StorageNode }) {
   const usagePercent = Math.min(100, Math.max(0, Math.round((node.used_bytes / Math.max(1, node.capacity_bytes)) * 100)))
+  const replicaCount = optionalCount(node.replica_count)
+  const failedReplicaCount = optionalCount(node.failed_replica_count)
+  const verificationDueCount = optionalCount(node.verification_due_count)
   const healthy = node.status === 'healthy'
   return (
     <li className="px-4 py-4 sm:px-5 sm:py-5">
@@ -183,13 +186,17 @@ function NodeCard({ node }: { node: StorageNode }) {
         <div className="flex items-center gap-2 rounded-xl border border-[#edf1ee] bg-[#fbfcfb] px-3 py-2 lg:min-w-32">
           <Icon name="database" className="size-4 text-[#668173]" />
           <div>
-            <p className="text-sm font-semibold tabular-nums text-[#40574a]">{node.replica_count.toLocaleString()} available</p>
-            <p className={`text-[10px] ${node.failed_replica_count > 0 ? 'text-rose-600' : 'text-[#8a9891]'}`}>{node.failed_replica_count.toLocaleString()} failed · {node.verification_due_count.toLocaleString()} checks due</p>
+            <p className="text-sm font-semibold tabular-nums text-[#40574a]">{replicaCount?.toLocaleString() ?? '—'} available</p>
+            <p className={`text-[10px] ${failedReplicaCount !== null && failedReplicaCount > 0 ? 'text-rose-600' : 'text-[#8a9891]'}`}>{failedReplicaCount?.toLocaleString() ?? '—'} failed · {verificationDueCount?.toLocaleString() ?? '—'} checks due</p>
           </div>
         </div>
       </div>
     </li>
   )
+}
+
+function optionalCount(value: number | undefined): number | null {
+  return value !== undefined && Number.isFinite(value) ? value : null
 }
 
 function SummaryCard({ label, value, detail, tone }: { label: string; value: string; detail: string; tone: 'green' | 'blue' | 'sand' | 'rose' }) {

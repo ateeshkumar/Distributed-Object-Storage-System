@@ -1,4 +1,4 @@
-import type { AuthSession, Bucket, MonitoringHealth, MultipartCompletionPart, MultipartUploadStart, MultipartUploadStatus, ObjectPage, ObjectVersionPage, Passkey, StorageNodesResponse, StoredObject, UploadedPart } from '../types/api'
+import type { AuthSession, Bucket, MonitoringHealth, MultipartCompletionPart, MultipartUploadStart, MultipartUploadStatus, ObjectPage, ObjectShareCreated, ObjectVersionPage, Passkey, StorageNodesResponse, StoredObject, UploadedPart } from '../types/api'
 import type { PasskeyCreationOptionsJSON, PasskeyRequestOptionsJSON, SerializedPasskeyCredential } from '../features/auth/webauthn'
 
 export class ApiError extends Error {
@@ -149,6 +149,21 @@ export function getObjects(token: string, bucketID: string, options: { limit: nu
 export function getObjectVersions(token: string, bucketID: string, key: string, options: { limit: number; offset: number }) {
   const query = new URLSearchParams({ key, limit: String(options.limit), offset: String(options.offset) })
   return request<ObjectVersionPage>(`/api/v1/buckets/${encodeURIComponent(bucketID)}/objects/versions?${query}`, { token })
+}
+
+export function createObjectShare(token: string, objectID: string) {
+  return request<ObjectShareCreated>(`/api/v1/objects/${encodeURIComponent(objectID)}/shares`, { token, method: 'POST' })
+}
+
+export function revokeObjectShares(token: string, objectID: string) {
+  return request<{ revoked: number }>(`/api/v1/objects/${encodeURIComponent(objectID)}/shares`, { token, method: 'DELETE' })
+}
+
+export function buildObjectShareUrl(sharePath: string, version: number) {
+  const base = apiBaseUrl.replace(/\/$/, '')
+  const url = new URL(`${base}${sharePath}`, window.location.origin)
+  url.searchParams.set('v', String(version))
+  return url.toString()
 }
 
 export function getObjectMetadata(token: string, objectID: string) {

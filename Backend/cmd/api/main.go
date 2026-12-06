@@ -85,6 +85,7 @@ func run() error {
 	router.Get("/api/v1/ready", readinessHandler(dbPool))
 	router.Get("/metrics", metrics.Handler())
 	storage.RegisterHeartbeatRoute(router, dbPool, cfg.InternalToken)
+	object.RegisterPublicRoutes(router, dbPool, storageService)
 	authHandler := auth.NewHandler(dbPool, tokenManager, webAuthn, cfg.WebAuthnRPID)
 	authHandler.RegisterRoutes(router)
 	router.Group(func(protected chi.Router) {
