@@ -1,4 +1,23 @@
-import type { AuthSession, Bucket, BucketAccessToken, MonitoringHealth, MultipartCompletionPart, MultipartUploadStart, MultipartUploadStatus, ObjectPage, ObjectShareCreated, ObjectVersionPage, Passkey, StorageNodesResponse, StoredObject, UploadedPart } from '../types/api'
+import type {
+  ApiErrorResponse,
+  AuthSession,
+  Bucket,
+  BucketAccessToken,
+  BucketObjectReadOptions,
+  MonitoringHealth,
+  MultipartCompletionPart,
+  MultipartUploadStart,
+  MultipartUploadStatus,
+  ObjectByteRange,
+  ObjectListOptions,
+  ObjectPage,
+  ObjectShareCreated,
+  ObjectVersionPage,
+  Passkey,
+  StorageNodesResponse,
+  StoredObject,
+  UploadedPart,
+} from '../types/api'
 import type { PasskeyCreationOptionsJSON, PasskeyRequestOptionsJSON, SerializedPasskeyCredential } from '../features/auth/webauthn'
 
 export class ApiError extends Error {
@@ -15,14 +34,15 @@ const apiBaseUrl = import.meta.env.VITE_API_URL ?? ''
 
 async function request<T>(
   path: string,
-  options: RequestInit & { token?: string } = {},
+  options: RequestInit & { token?: string; bucketToken?: string } = {},
 ): Promise<T> {
-  const { token, ...init } = options
+  const { token, bucketToken, ...init } = options
   const headers = new Headers(init.headers)
   headers.set('Accept', 'application/json')
 
   if (init.body) headers.set('Content-Type', 'application/json')
   if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (bucketToken) headers.set('X-Bucket-Token', bucketToken)
 
   let response: Response
   try {
@@ -45,12 +65,7 @@ async function request<T>(
   }
 
   if (!response.ok) {
-    const message =
-      typeof payload === 'object' && payload !== null && 'error' in payload &&
-      typeof payload.error === 'string'
-        ? payload.error
-        : `Request failed with status ${response.status}`
-    throw new ApiError(message, response.status)
+    throw new ApiError(readErrorMessage(payload, response.status), response.status)
   }
 
   return payload as T
@@ -167,6 +182,46 @@ export function getObjectVersions(token: string, bucketID: string, key: string, 
   return request<ObjectVersionPage>(`/api/v1/buckets/${encodeURIComponent(bucketID)}/objects/versions?${query}`, { token })
 }
 
+/** List latest objects through the public/protected bucket-read contract. */
+export function getAccessibleObjects(bucketID: string, options: ObjectListOptions = {}, bucketToken?: string) {
+  const query = new URLSearchParams()
+  if (options.prefix !== undefined) query.set('prefix', options.prefix)
+  if (options.limit !== undefined) query.set('limit', String(options.limit))
+  if (options.offset !== undefined) query.set('offset', String(options.offset))
+  const queryString = query.toString()
+  const suffix = queryString ? `?${queryString}` : ''
+  return request<ObjectPage>(`/api/v1/access/buckets/${encodeURIComponent(bucketID)}/objects${suffix}`, { bucketToken })
+}
+
+/** Read the latest or a selected key version from a public/protected bucket. */
+export function getAccessibleObjectResponse(
+  bucketID: string,
+  key: string,
+  options: BucketObjectReadOptions = {},
+) {
+  const query = new URLSearchParams({ key })
+  if (options.version !== undefined) query.set('v', String(options.version))
+  return getObjectResponse(
+    `/api/v1/access/buckets/${encodeURIComponent(bucketID)}/objects?${query}`,
+    { bucketToken: options.bucketToken, range: options.range, signal: options.signal },
+  )
+}
+
+/** Read the latest or a selected key version through a key-scoped share link. */
+export function getSharedObjectResponse(
+  shareToken: string,
+  options: Omit<BucketObjectReadOptions, 'bucketToken'> = {},
+) {
+  const query = new URLSearchParams()
+  if (options.version !== undefined) query.set('v', String(options.version))
+  const queryString = query.toString()
+  const suffix = queryString ? `?${queryString}` : ''
+  return getObjectResponse(`/api/v1/shared/${encodeURIComponent(shareToken)}${suffix}`, {
+    range: options.range,
+    signal: options.signal,
+  })
+}
+
 export function createObjectShare(token: string, objectID: string) {
   return request<ObjectShareCreated>(`/api/v1/objects/${encodeURIComponent(objectID)}/shares`, { token, method: 'POST' })
 }
@@ -175,15 +230,67 @@ export function revokeObjectShares(token: string, objectID: string) {
   return request<{ revoked: number }>(`/api/v1/objects/${encodeURIComponent(objectID)}/shares`, { token, method: 'DELETE' })
 }
 
-export function buildObjectShareUrl(sharePath: string, version: number) {
+export function buildObjectShareUrl(sharePath: string, version?: number) {
   const base = apiBaseUrl.replace(/\/$/, '')
   const url = new URL(`${base}${sharePath}`, window.location.origin)
-  url.searchParams.set('v', String(version))
+  if (version !== undefined) url.searchParams.set('v', String(version))
   return url.toString()
 }
 
 export function getObjectMetadata(token: string, objectID: string) {
   return request<StoredObject>(`/api/v1/objects/${encodeURIComponent(objectID)}`, { token })
+}
+
+/** Read an owner-selected object version as a streaming HTTP response. */
+export function getObjectDownloadResponse(
+  token: string,
+  objectID: string,
+  options: { range?: ObjectByteRange; signal?: AbortSignal } = {},
+) {
+  return getObjectResponse(`/api/v1/objects/${encodeURIComponent(objectID)}/download`, {
+    token,
+    range: options.range,
+    signal: options.signal,
+  })
+}
+
+async function getObjectResponse(
+  path: string,
+  options: { token?: string; bucketToken?: string; range?: ObjectByteRange; signal?: AbortSignal } = {},
+) {
+  const headers = new Headers({ Accept: 'application/octet-stream' })
+  if (options.token) headers.set('Authorization', `Bearer ${options.token}`)
+  if (options.bucketToken) headers.set('X-Bucket-Token', options.bucketToken)
+  if (options.range) headers.set('Range', toRangeHeader(options.range))
+
+  let response: Response
+  try {
+    response = await fetch(`${apiBaseUrl}${path}`, { headers, signal: options.signal })
+  } catch (error) {
+    if (options.signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
+      throw new DOMException('Request cancelled', 'AbortError')
+    }
+    throw new ApiError('Could not reach the API. Make sure the backend is running.', 0)
+  }
+
+  if (!response.ok) await throwResponseError(response)
+  return response
+}
+
+function toRangeHeader(range: ObjectByteRange) {
+  if ('suffixLength' in range) {
+    if (!Number.isSafeInteger(range.suffixLength) || range.suffixLength <= 0) {
+      throw new ApiError('A suffix range must be a positive safe integer.', 400)
+    }
+    return `bytes=-${range.suffixLength}`
+  }
+  if (!Number.isSafeInteger(range.start) || range.start < 0) {
+    throw new ApiError('A range start must be a non-negative safe integer.', 400)
+  }
+  if (range.end !== undefined && (!Number.isSafeInteger(range.end) || range.end < range.start)) {
+    throw new ApiError('A range end must be a safe integer greater than or equal to its start.', 400)
+  }
+  return `bytes=${range.start}-${range.end ?? ''}`
 }
 
 export async function uploadObject(token: string, bucketID: string, key: string, file: File, signal?: AbortSignal) {
@@ -294,6 +401,7 @@ export async function downloadObject(
   objectID: string,
   filename: string,
   onProgress: (progress: DownloadProgress) => void,
+  options: { range?: ObjectByteRange; signal?: AbortSignal } = {},
 ): Promise<DownloadResult> {
   const picker = (window as SaveFilePickerWindow).showSaveFilePicker
   // Start the save dialog while the click still has browser user activation.
@@ -301,13 +409,7 @@ export async function downloadObject(
     (handle) => ({ handle }),
     (error: unknown) => ({ error }),
   )
-  const response = await fetch(`${apiBaseUrl}/api/v1/objects/${encodeURIComponent(objectID)}/download`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/octet-stream' },
-  }).catch(() => {
-    throw new ApiError('Could not reach the API. Make sure the backend is running.', 0)
-  })
-
-  if (!response.ok) await throwResponseError(response)
+  const response = await getObjectDownloadResponse(token, objectID, options)
 
   const contentLength = response.headers.get('Content-Length')
   const totalHeader = contentLength === null ? Number.NaN : Number(contentLength)
@@ -380,11 +482,17 @@ async function throwResponseError(response: Response): Promise<never> {
       payload = undefined
     }
   }
-  const message =
-    typeof payload === 'object' && payload !== null && 'error' in payload && typeof payload.error === 'string'
-      ? payload.error
-      : `Request failed with status ${response.status}`
-  throw new ApiError(message, response.status)
+  throw new ApiError(readErrorMessage(payload, response.status), response.status)
+}
+
+function readErrorMessage(payload: unknown, status: number) {
+  return isApiErrorResponse(payload)
+    ? payload.error
+    : `Request failed with status ${status}`
+}
+
+function isApiErrorResponse(payload: unknown): payload is ApiErrorResponse {
+  return typeof payload === 'object' && payload !== null && 'error' in payload && typeof payload.error === 'string'
 }
 
 export function checkReadiness() {

@@ -321,3 +321,11 @@ The user asked for verifiable per-bucket private, public, and protected access, 
 ## External app integration roadmap (2026-12-06)
 
 The user clarified the goal: other websites and applications should be able to use this project as their object-storage backend. Added [docs/APP_INTEGRATION_ROADMAP.md](docs/APP_INTEGRATION_ROADMAP.md) with the current baseline, phases for the API contract, scoped app credentials, short-lived signed transfers, multipart integration, TypeScript and Go SDKs, CORS guidance, and security/verification acceptance criteria. Updated the root README's project layout and next milestones. The plan keeps the project's API custom and S3-inspired; it does not claim AWS S3 protocol compatibility. Documentation-only change; no tests run.
+
+## External app integration API contract (2026-12-06)
+
+Documented the existing `/api/v1` contract in [docs/API_CONTRACT.md](docs/API_CONTRACT.md): owner, public/protected, share, and multipart routes; authentication distinctions; pagination; versions; checksums; ranges; multipart lifecycle; limits; quotas; CORS; and common errors. Defined future app-credential actions (`objects:list`, `objects:read`, `objects:write`, `objects:delete`, `uploads:multipart`) and selected one bucket per credential for the first implementation. These action permissions are not implemented yet. Linked the contract from the root/backend READMEs and marked roadmap phase 1 complete. Documentation-only change; no tests run.
+
+### Phase 1 frontend/backend contract implementation
+
+The backend now uses explicit response DTOs for paginated object lists, version lists, and multipart initiate/status/part responses. The auth package and frontend types both define the five planned app actions and one-bucket grant shape without issuing or enforcing app credentials. The frontend API client exposes public/protected bucket listing and versioned reads, share-link reads, owner download responses, and typed byte-range requests; multipart status no longer includes `aborted` because abort deletes its session. Updated the API contract, roadmap, and frontend README. No tests or builds were run.

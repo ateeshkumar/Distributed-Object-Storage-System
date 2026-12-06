@@ -8,6 +8,7 @@ This roadmap targets S3-inspired storage behavior through this project's API. It
 
 ## Current baseline
 
+- The v1 contract is documented in [API_CONTRACT.md](API_CONTRACT.md), represented by Go response DTOs and matching frontend TypeScript types, and exposed through frontend services for owner, public/protected, and share-link reads. App credentials remain future work; the contract starts them at one bucket per credential.
 - Owners can set a bucket to `private`, `public`, or `protected` and configure exact website origins.
 - Public buckets support anonymous object listing and versioned reads. Protected bucket listing and direct reads require a bucket-scoped `X-Bucket-Token`.
 - Bucket read tokens are stored hashed, expire after 30 days, and can be revoked. Changing bucket access mode revokes active bucket tokens and object share links.
@@ -19,12 +20,11 @@ This roadmap targets S3-inspired storage behavior through this project's API. It
 
 ### 1. Define the integration API contract
 
-- Document stable endpoints, pagination, version selection, checksums, ranges, multipart states, limits, and error responses.
-- Define permissions as explicit actions: `objects:list`, `objects:read`, `objects:write`, `objects:delete`, and `uploads:multipart`.
-- Define whether a credential is scoped to one bucket, a set of buckets, or key prefixes. Start with one bucket per credential.
-- Keep public reads, protected reads, explicit share links, and authenticated owner operations distinct in the API reference.
+- **Complete:** [API_CONTRACT.md](API_CONTRACT.md) documents current v1 endpoints, pagination, version selection, checksums, ranges, multipart states, limits, and errors. Go response DTOs and frontend API types/services represent these shapes and access paths.
+- **Defined for the future app-credential implementation:** explicit actions are `objects:list`, `objects:read`, `objects:write`, `objects:delete`, and `uploads:multipart`; each credential is scoped to one bucket. Multi-bucket and key-prefix scopes are deferred.
+- The reference distinguishes public reads, protected bucket-token reads, explicit share links, and authenticated owner operations. The action permissions are not yet enforced by current credentials.
 
-**Acceptance:** An app developer can tell which endpoint and permission it needs for each operation without using the interactive console.
+**Acceptance:** An app developer can tell which endpoint and permission it needs for each operation without using the interactive console. **Status: complete for documenting current behavior and the target permission model.**
 
 ### 2. Add app credentials for trusted backends
 

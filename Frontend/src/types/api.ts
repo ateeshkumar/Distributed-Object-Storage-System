@@ -3,6 +3,24 @@ export interface User {
   email: string
 }
 
+export interface ApiErrorResponse {
+  error: string
+}
+
+// Contract vocabulary for a future app credential. No current API route issues
+// or enforces these grants; the initial scope is one bucket per credential.
+export type AppPermission =
+  | 'objects:list'
+  | 'objects:read'
+  | 'objects:write'
+  | 'objects:delete'
+  | 'uploads:multipart'
+
+export interface AppCredentialGrant {
+  bucket_id: string
+  actions: AppPermission[]
+}
+
 export interface AuthSession {
   user: User
   access_token: string
@@ -49,6 +67,23 @@ export interface ObjectVersionPage {
   has_more: boolean
 }
 
+export interface ObjectListOptions {
+  limit?: number
+  offset?: number
+  prefix?: string
+}
+
+export type ObjectByteRange =
+  | { start: number; end?: number }
+  | { suffixLength: number }
+
+export interface BucketObjectReadOptions {
+  version?: number
+  range?: ObjectByteRange
+  bucketToken?: string
+  signal?: AbortSignal
+}
+
 export interface ObjectShareCreated {
   share_id: string
   share_path: string
@@ -73,7 +108,7 @@ export interface MultipartUploadStatus {
   upload_id: string
   bucket_id: string
   key: string
-  status: 'open' | 'completing' | 'completed' | 'aborted' | 'expired'
+  status: 'open' | 'completing' | 'completed' | 'expired'
   expires_at: string
   completed_object_id: string | null
   parts: UploadedPart[]

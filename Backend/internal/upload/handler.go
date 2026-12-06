@@ -43,6 +43,40 @@ type expectedPart struct {
 	Checksum   string `json:"checksum_sha256"`
 }
 
+type MultipartState string
+
+const (
+	MultipartOpen       MultipartState = "open"
+	MultipartCompleting MultipartState = "completing"
+	MultipartCompleted  MultipartState = "completed"
+	MultipartExpired    MultipartState = "expired"
+)
+
+type multipartInitiateResponse struct {
+	UploadID     string         `json:"upload_id"`
+	BucketID     string         `json:"bucket_id"`
+	Key          string         `json:"key"`
+	Status       MultipartState `json:"status"`
+	ExpiresAt    time.Time      `json:"expires_at"`
+	MaxPartBytes int64          `json:"max_part_bytes"`
+}
+
+type uploadedPartResponse struct {
+	PartNumber int    `json:"part_number"`
+	SizeBytes  int64  `json:"size_bytes"`
+	Checksum   string `json:"checksum_sha256"`
+}
+
+type multipartStatusResponse struct {
+	UploadID          string                 `json:"upload_id"`
+	BucketID          string                 `json:"bucket_id"`
+	Key               string                 `json:"key"`
+	Status            MultipartState         `json:"status"`
+	ExpiresAt         time.Time              `json:"expires_at"`
+	CompletedObjectID *string                `json:"completed_object_id"`
+	Parts             []uploadedPartResponse `json:"parts"`
+}
+
 type part struct {
 	Number   int
 	ChunkID  string
@@ -101,9 +135,9 @@ func (h *Handler) initiate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not start multipart upload"})
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{
-		"upload_id": uploadID, "bucket_id": request.BucketID, "key": request.Key,
-		"status": "open", "expires_at": expiresAt, "max_part_bytes": h.maxPart,
+	writeJSON(w, http.StatusCreated, multipartInitiateResponse{
+		UploadID: uploadID, BucketID: request.BucketID, Key: request.Key,
+		Status: MultipartOpen, ExpiresAt: expiresAt, MaxPartBytes: h.maxPart,
 	})
 }
 
@@ -190,7 +224,7 @@ func (h *Handler) putPart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("ETag", `"`+checksum+`"`)
-	writeJSON(w, http.StatusCreated, map[string]any{"part_number": partNumber, "size_bytes": size, "checksum_sha256": checksum})
+	writeJSON(w, http.StatusCreated, uploadedPartResponse{PartNumber: partNumber, SizeBytes: size, Checksum: checksum})
 }
 
 func (h *Handler) status(w http.ResponseWriter, r *http.Request) {
@@ -225,7 +259,7 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not read upload parts"})
 		return
 	}
-	parts := make([]map[string]any, 0)
+	parts := make([]uploadedPartResponse, 0)
 	for rows.Next() {
 		var number int
 		var size int64
@@ -235,7 +269,7 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not read upload parts"})
 			return
 		}
-		parts = append(parts, map[string]any{"part_number": number, "size_bytes": size, "checksum_sha256": checksum})
+		parts = append(parts, uploadedPartResponse{PartNumber: number, SizeBytes: size, Checksum: checksum})
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -243,9 +277,9 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows.Close()
-	writeJSON(w, http.StatusOK, map[string]any{
-		"upload_id": uploadID.String(), "bucket_id": bucketID, "key": key, "status": status,
-		"expires_at": expires, "completed_object_id": objectID, "parts": parts,
+	writeJSON(w, http.StatusOK, multipartStatusResponse{
+		UploadID: uploadID.String(), BucketID: bucketID, Key: key, Status: MultipartState(status),
+		ExpiresAt: expires, CompletedObjectID: objectID, Parts: parts,
 	})
 }
 

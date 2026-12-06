@@ -174,5 +174,5 @@ func (h *Handler) listAccessibleObjects(w http.ResponseWriter, r *http.Request, 
 	if hasMore {
 		objects = objects[:limit]
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"objects": objects, "limit": limit, "offset": offset, "has_more": hasMore})
+	writeJSON(w, http.StatusOK, ObjectListResponse{Objects: objects, Limit: limit, Offset: offset, HasMore: hasMore})
 }

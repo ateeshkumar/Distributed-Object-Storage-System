@@ -2,6 +2,8 @@
 
 The backend is a Go API plus a separate storage-node executable. PostgreSQL stores ownership, bucket/object/version metadata, upload sessions, chunk manifests, node heartbeats, and replica state. Storage nodes keep the chunk bytes on persistent local-disk volumes.
 
+The stable integration route behavior, access models, pagination, versions, checksums, ranges, multipart lifecycle, limits, and error responses are documented in [the v1 API contract](../docs/API_CONTRACT.md). Handlers use typed DTOs for paginated object and multipart responses. `internal/auth/permissions.go` defines the planned one-bucket app-grant vocabulary; those values are not issued or enforced yet.
+
 ## Run the complete local stack
 
 Run from the repository root:

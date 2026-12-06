@@ -44,6 +44,22 @@ type Object struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+// ObjectListResponse and ObjectVersionListResponse are the stable paginated
+// response shapes used by owner and bucket-access list endpoints.
+type ObjectListResponse struct {
+	Objects []Object `json:"objects"`
+	Limit   int      `json:"limit"`
+	Offset  int      `json:"offset"`
+	HasMore bool     `json:"has_more"`
+}
+
+type ObjectVersionListResponse struct {
+	Versions []Object `json:"versions"`
+	Limit    int      `json:"limit"`
+	Offset   int      `json:"offset"`
+	HasMore  bool     `json:"has_more"`
+}
+
 type manifestChunk struct {
 	ID         string
 	SizeBytes  int64
@@ -327,7 +343,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	if hasMore {
 		objects = objects[:limit]
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"objects": objects, "limit": limit, "offset": offset, "has_more": hasMore})
+	writeJSON(w, http.StatusOK, ObjectListResponse{Objects: objects, Limit: limit, Offset: offset, HasMore: hasMore})
 }
 
 func (h *Handler) versions(w http.ResponseWriter, r *http.Request) {
@@ -380,7 +396,7 @@ func (h *Handler) versions(w http.ResponseWriter, r *http.Request) {
 	if hasMore {
 		versions = versions[:limit]
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"versions": versions, "limit": limit, "offset": offset, "has_more": hasMore})
+	writeJSON(w, http.StatusOK, ObjectVersionListResponse{Versions: versions, Limit: limit, Offset: offset, HasMore: hasMore})
 }
 
 func (h *Handler) metadata(w http.ResponseWriter, r *http.Request) {
