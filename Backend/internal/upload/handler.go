@@ -111,6 +111,10 @@ func (h *Handler) initiate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "valid bucket_id and object key are required"})
 		return
 	}
+	if !auth.AppCredentialAllowsBucket(r.Context(), request.BucketID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "app credential is scoped to a different bucket"})
+		return
+	}
 	contentType := strings.TrimSpace(request.ContentType)
 	if contentType == "" {
 		contentType = "application/octet-stream"

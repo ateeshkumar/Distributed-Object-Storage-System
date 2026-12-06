@@ -9,17 +9,19 @@ import (
 )
 
 type API struct {
-	Port              string
-	DatabaseURL       string
-	JWTSecret         string
-	WebAuthnRPID      string
-	WebAuthnOrigin    string
-	InternalToken     string
-	StorageTempDir    string
-	MaxObjectBytes    int64
-	MaxPartBytes      int64
-	ChunkBytes        int64
-	ReplicationFactor int
+	Port                            string
+	DatabaseURL                     string
+	JWTSecret                       string
+	WebAuthnRPID                    string
+	WebAuthnOrigin                  string
+	InternalToken                   string
+	StorageTempDir                  string
+	MaxObjectBytes                  int64
+	MaxPartBytes                    int64
+	ChunkBytes                      int64
+	ReplicationFactor               int
+	AppCredentialMaxActivePerBucket int
+	AppCredentialRequestsPerMinute  int
 }
 
 func LoadAPI() (API, error) {
@@ -45,6 +47,12 @@ func LoadAPI() (API, error) {
 	if cfg.ReplicationFactor, err = intValue("REPLICATION_FACTOR", 2); err != nil {
 		return API{}, err
 	}
+	if cfg.AppCredentialMaxActivePerBucket, err = intValue("APP_CREDENTIAL_MAX_ACTIVE_PER_BUCKET", 10); err != nil {
+		return API{}, err
+	}
+	if cfg.AppCredentialRequestsPerMinute, err = intValue("APP_CREDENTIAL_REQUESTS_PER_MINUTE", 120); err != nil {
+		return API{}, err
+	}
 	if cfg.DatabaseURL == "" {
 		return API{}, errors.New("DATABASE_URL is required")
 	}
@@ -59,6 +67,12 @@ func LoadAPI() (API, error) {
 	}
 	if cfg.ReplicationFactor < 1 || cfg.ReplicationFactor > 16 {
 		return API{}, errors.New("REPLICATION_FACTOR must be between 1 and 16")
+	}
+	if cfg.AppCredentialMaxActivePerBucket < 1 || cfg.AppCredentialMaxActivePerBucket > 1000 {
+		return API{}, errors.New("APP_CREDENTIAL_MAX_ACTIVE_PER_BUCKET must be between 1 and 1000")
+	}
+	if cfg.AppCredentialRequestsPerMinute < 1 || cfg.AppCredentialRequestsPerMinute > 100000 {
+		return API{}, errors.New("APP_CREDENTIAL_REQUESTS_PER_MINUTE must be between 1 and 100000")
 	}
 	return cfg, nil
 }

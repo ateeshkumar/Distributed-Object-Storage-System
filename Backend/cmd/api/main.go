@@ -88,13 +88,18 @@ func run() error {
 	object.RegisterPublicRoutes(router, dbPool, storageService)
 	authHandler := auth.NewHandler(dbPool, tokenManager, webAuthn, cfg.WebAuthnRPID)
 	authHandler.RegisterRoutes(router)
+	appCredentialAuth := auth.NewAppCredentialAuthenticator(dbPool, cfg.AppCredentialRequestsPerMinute)
 	router.Group(func(protected chi.Router) {
 		protected.Use(tokenManager.RequireAuth)
 		authHandler.RegisterProtectedPasskeyRoutes(protected)
+		auth.RegisterAppCredentialRoutes(protected, dbPool, cfg.AppCredentialMaxActivePerBucket)
 		bucket.RegisterRoutes(protected, dbPool)
-		object.RegisterRoutes(protected, dbPool, storageService, cfg.StorageTempDir, cfg.MaxObjectBytes, cfg.ChunkBytes)
-		upload.RegisterRoutes(protected, dbPool, storageService, cfg.StorageTempDir, cfg.MaxPartBytes, cfg.MaxObjectBytes)
 		storage.RegisterMonitoringRoutes(protected, dbPool, cfg.ReplicationFactor)
+	})
+	router.Group(func(dataPlane chi.Router) {
+		dataPlane.Use(appCredentialAuth.RequireUserOrApp(tokenManager))
+		object.RegisterRoutes(dataPlane, dbPool, storageService, cfg.StorageTempDir, cfg.MaxObjectBytes, cfg.ChunkBytes)
+		upload.RegisterRoutes(dataPlane, dbPool, storageService, cfg.StorageTempDir, cfg.MaxPartBytes, cfg.MaxObjectBytes)
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

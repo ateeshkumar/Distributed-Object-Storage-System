@@ -1,9 +1,8 @@
 package auth
 
-// AppPermission and AppCredentialGrant reserve the Phase 1 authorization
-// vocabulary. They do not issue or authorize app credentials; that is a later
-// phase. The first credential scope is exactly one bucket with explicit
-// actions and no key-prefix or multi-bucket grants.
+// AppPermission and AppCredentialGrant define the authorization vocabulary
+// enforced by trusted-backend app credentials. Each grant is limited to one
+// bucket and explicit actions, with no key-prefix or multi-bucket scope.
 type AppPermission string
 
 const (

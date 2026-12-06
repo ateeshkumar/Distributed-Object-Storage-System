@@ -1,5 +1,9 @@
 import type {
   ApiErrorResponse,
+  AppCredentialAuditPage,
+  AppCredentialPage,
+  AppCredentialSecret,
+  AppPermission,
   AuthSession,
   Bucket,
   BucketAccessToken,
@@ -127,6 +131,53 @@ export function deletePasskey(token: string, id: string) {
 
 export function getBuckets(token: string) {
   return request<{ buckets: Bucket[] }>('/api/v1/buckets', { token })
+}
+
+export function getAppCredentials(token: string, bucketID: string, options: ObjectListOptions = {}) {
+  const query = new URLSearchParams()
+  if (options.limit !== undefined) query.set('limit', String(options.limit))
+  if (options.offset !== undefined) query.set('offset', String(options.offset))
+  const queryString = query.toString()
+  const suffix = queryString ? `?${queryString}` : ''
+  return request<AppCredentialPage>(`/api/v1/buckets/${encodeURIComponent(bucketID)}/app-credentials${suffix}`, { token })
+}
+
+export function createAppCredential(
+  token: string,
+  bucketID: string,
+  input: { name: string; actions: AppPermission[]; expires_in_days: number },
+) {
+  return request<AppCredentialSecret>(`/api/v1/buckets/${encodeURIComponent(bucketID)}/app-credentials`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify(input),
+  })
+}
+
+export function rotateAppCredential(token: string, bucketID: string, credentialID: string) {
+  return request<AppCredentialSecret>(
+    `/api/v1/buckets/${encodeURIComponent(bucketID)}/app-credentials/${encodeURIComponent(credentialID)}/rotate`,
+    { method: 'POST', token },
+  )
+}
+
+export function revokeAppCredential(token: string, bucketID: string, credentialID: string) {
+  return request<void>(
+    `/api/v1/buckets/${encodeURIComponent(bucketID)}/app-credentials/${encodeURIComponent(credentialID)}`,
+    { method: 'DELETE', token },
+  )
+}
+
+export function getAppCredentialEvents(token: string, bucketID: string, options: ObjectListOptions = {}) {
+  const query = new URLSearchParams()
+  if (options.limit !== undefined) query.set('limit', String(options.limit))
+  if (options.offset !== undefined) query.set('offset', String(options.offset))
+  const queryString = query.toString()
+  const suffix = queryString ? `?${queryString}` : ''
+  return request<AppCredentialAuditPage>(
+    `/api/v1/buckets/${encodeURIComponent(bucketID)}/app-credential-events${suffix}`,
+    { token },
+  )
 }
 
 export function getStorageNodes(token: string) {

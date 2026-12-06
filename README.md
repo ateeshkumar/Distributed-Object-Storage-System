@@ -2,7 +2,7 @@
 
 ObjectStore is a learning project for building an S3-inspired distributed object storage system. It has a React + TypeScript storage console styled with Tailwind CSS and a Go REST API backed by PostgreSQL, with separate local-disk storage nodes for replicated object chunks.
 
-> **Current status:** The backend includes registration/login, owner-scoped buckets, versioned objects, streamed uploads/downloads, byte ranges, resumable multipart uploads, SHA-256 chunk validation, authenticated storage-node heartbeats, capacity-aware replica placement, background repair, and metrics. The Tailwind frontend supports bucket management, object browsing, folder upload with preserved relative paths, node health/capacity/placement reporting, binary and resumable multipart uploads, downloads, metadata, checksums, prefix filtering, and deletion. The Compose stack runs PostgreSQL, the API, and three storage nodes.
+> **Current status:** The backend includes registration/login, owner-scoped buckets, one-bucket app credentials with action checks, expiry/revocation/rotation/audit/limits, versioned objects, streamed uploads/downloads, byte ranges, resumable multipart uploads, SHA-256 chunk validation, authenticated storage-node heartbeats, capacity-aware replica placement, background repair, and metrics. The Tailwind frontend supports bucket and app-credential management, object browsing, folder upload with preserved relative paths, node health/capacity/placement reporting, binary and resumable multipart uploads, downloads, metadata, checksums, prefix filtering, and deletion. The Compose stack runs PostgreSQL, the API, and three storage nodes.
 
 ## Project layout
 
@@ -18,7 +18,7 @@ ObjectStore is a learning project for building an S3-inspired distributed object
 
 The backend API and storage-node executable are built from [Backend/Dockerfile](Backend/Dockerfile); [Backend/README.md](Backend/README.md) documents backend configuration and routes. The frontend follows the roadmap's `app`, `components`, `features`, `pages`, `hooks`, `services`, `store`, `types`, and `utils` structure. Its active screens are in `features/auth`, `pages/Buckets`, `pages/Explorer`, and `pages/Nodes`. See [Frontend/README.md](Frontend/README.md) for the source map. `CHAT_HISTORY.md` records implementation decisions and remaining work for future sessions.
 
-For external application integrations, see the [v1 API contract](docs/API_CONTRACT.md) and [integration roadmap](docs/APP_INTEGRATION_ROADMAP.md). The API is S3-inspired and does not implement the AWS S3 protocol; scoped app credentials and SDKs are planned work.
+For external application integrations, see the [v1 API contract](docs/API_CONTRACT.md) and [integration roadmap](docs/APP_INTEGRATION_ROADMAP.md). Trusted backend app credentials are available; browser-safe signed transfers and SDKs are planned. The API is S3-inspired and does not implement the AWS S3 protocol.
 
 ## Prerequisites
 
@@ -163,7 +163,7 @@ Vite prints the local development URL in the terminal. The dev server proxies `/
 
 ## Planned next milestones
 
-1. Build scoped app credentials, short-lived signed transfers, and the TypeScript SDK; see [docs/APP_INTEGRATION_ROADMAP.md](docs/APP_INTEGRATION_ROADMAP.md).
+1. Add short-lived signed transfers and the TypeScript SDK for trusted application integrations; see [docs/APP_INTEGRATION_ROADMAP.md](docs/APP_INTEGRATION_ROADMAP.md).
 2. Add Prometheus/Grafana dashboards.
 3. Run the documented load/failure procedure and record measured benchmarks.
 

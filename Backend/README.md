@@ -2,7 +2,7 @@
 
 The backend is a Go API plus a separate storage-node executable. PostgreSQL stores ownership, bucket/object/version metadata, upload sessions, chunk manifests, node heartbeats, and replica state. Storage nodes keep the chunk bytes on persistent local-disk volumes.
 
-The stable integration route behavior, access models, pagination, versions, checksums, ranges, multipart lifecycle, limits, and error responses are documented in [the v1 API contract](../docs/API_CONTRACT.md). Handlers use typed DTOs for paginated object and multipart responses. `internal/auth/permissions.go` defines the planned one-bucket app-grant vocabulary; those values are not issued or enforced yet.
+The stable integration route behavior, access models, pagination, versions, checksums, ranges, multipart lifecycle, limits, and error responses are documented in [the v1 API contract](../docs/API_CONTRACT.md). Handlers use typed DTOs for paginated object and multipart responses. Trusted backend app credentials are owner-managed, limited to one bucket and selected actions, and enforced on object and multipart routes.
 
 ## Run the complete local stack
 
@@ -45,6 +45,8 @@ The end-to-end Compose setup is the supported local run path. For auth/bucket-on
 | `MAX_PART_BYTES` | `67108864` | Maximum multipart part size (64 MiB) |
 | `CHUNK_BYTES` | `8388608` | Direct-upload chunk size (8 MiB) |
 | `REPLICATION_FACTOR` | `2` | Healthy node copies required before acknowledging a write |
+| `APP_CREDENTIAL_MAX_ACTIVE_PER_BUCKET` | `10` | Maximum non-expired, non-revoked app credentials per bucket |
+| `APP_CREDENTIAL_REQUESTS_PER_MINUTE` | `120` | Per-app-credential data API requests per minute |
 | `STORAGE_TEMP_DIR` | OS temporary directory | Bounded per-chunk staging area for API uploads |
 
 Storage nodes use `NODE_ID`, `NODE_NAME`, `NODE_URL`, `DATA_DIR`, `NODE_CAPACITY_BYTES`, `MAX_CHUNK_BYTES`, `API_HEARTBEAT_URL`, and `INTERNAL_TOKEN`. Heartbeats become stale after 30 seconds. The default Compose stack sets the node capacity to 100 GiB per node and retains bytes in separate named volumes.
@@ -67,6 +69,10 @@ Authenticated user routes require `Authorization: Bearer <access_token>`.
 | `PUT` | `/api/v1/buckets/{id}/access` | Set bucket mode and allowed browser origins |
 | `POST` | `/api/v1/buckets/{id}/access-tokens` | Issue a 30-day protected-mode read token |
 | `DELETE` | `/api/v1/buckets/{id}/access-tokens` | Revoke all protected-mode read tokens |
+| `GET`, `POST` | `/api/v1/buckets/{id}/app-credentials` | Owner-only app credential listing and creation; creation returns the secret once |
+| `POST` | `/api/v1/buckets/{id}/app-credentials/{credentialID}/rotate` | Rotate a credential secret; old secret becomes invalid |
+| `DELETE` | `/api/v1/buckets/{id}/app-credentials/{credentialID}` | Revoke a credential |
+| `GET` | `/api/v1/buckets/{id}/app-credential-events` | Read credential lifecycle audit events |
 | `POST` | `/api/v1/buckets/{bucketID}/objects?key={key}` | Stream an object and publish a new version |
 | `GET` | `/api/v1/buckets/{bucketID}/objects` | List latest objects with prefix and offset pagination |
 | `GET` | `/api/v1/buckets/{bucketID}/objects/versions?key={key}` | List available versions for an object key |
@@ -87,6 +93,8 @@ Authenticated user routes require `Authorization: Bearer <access_token>`.
 | `GET` | `/metrics` | Prometheus text metrics |
 
 Public share URLs use `GET /api/v1/shared/{token}?v={version}` and do not require authentication. Omit `v` to read the latest version; a positive `v` selects that available version. A share token grants read access to all available versions of its exact bucket/key until the owner revokes links for that key. Treat the URL like a credential and serve it only over HTTPS outside local development.
+
+Trusted backend app credentials use `Authorization: Bearer <os_app_...>` on object and multipart data-plane routes. Each credential is bound to one bucket and explicit actions. The API stores only SHA-256 secret hashes, returns the secret only from create/rotate, supports expiry/revocation/rotation, records last use and lifecycle events, and defaults to 10 active credentials per bucket and 120 requests per minute per credential. Rate-limit counters are process-local; run one API process until the limiter is backed by shared state. Credential management itself always requires the owner's user session token.
 
 Buckets default to `private`. `public` enables anonymous listing and reads; `protected` requires a random, hashed-at-rest `X-Bucket-Token` that expires after 30 days. Both modes can use an exact-origin allowlist for browser requests. An empty allowlist allows any browser origin. CORS is not an authentication mechanism: public data can still be read by direct HTTP clients, and protected mode always requires its bucket token for listing and direct bucket reads. An explicitly created object share URL is a separate key-scoped bearer capability. Changing access mode revokes existing bucket tokens and object share links; saving `private` also clears any remaining links.
 

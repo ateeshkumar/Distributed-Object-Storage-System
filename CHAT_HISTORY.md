@@ -329,3 +329,13 @@ Documented the existing `/api/v1` contract in [docs/API_CONTRACT.md](docs/API_CO
 ### Phase 1 frontend/backend contract implementation
 
 The backend now uses explicit response DTOs for paginated object lists, version lists, and multipart initiate/status/part responses. The auth package and frontend types both define the five planned app actions and one-bucket grant shape without issuing or enforcing app credentials. The frontend API client exposes public/protected bucket listing and versioned reads, share-link reads, owner download responses, and typed byte-range requests; multipart status no longer includes `aborted` because abort deletes its session. Updated the API contract, roadmap, and frontend README. No tests or builds were run.
+
+## Trusted backend app credentials (2026-12-06)
+
+The user selected Phase 2: add bucket-scoped, action-limited application credentials for trusted backend services.
+
+- Added owner-only APIs and migrations for named credentials, one-bucket scope, explicit `objects:list`, `objects:read`, `objects:write`, `objects:delete`, and `uploads:multipart` actions, expiry, revocation, rotation, last-used tracking, and lifecycle audit events.
+- Credentials use random 256-bit `os_app_` secrets. The database stores only SHA-256 hashes; create and rotation return the secret once with `Cache-Control: no-store`. User session tokens continue to authorize console and owner management routes.
+- App credentials authorize only scoped object and multipart routes. The API checks action and bucket/resource scope, limits requests per credential per minute, and enforces a configurable maximum active credential count per bucket. Rate-limit state is process-local and the API contract documents the single-process deployment constraint.
+- Added the Tailwind bucket settings UI to create, reveal/copy once, list, rotate, revoke, and review recent audit events. The server returns the active credential count so the console remains accurate when pagination hides older entries.
+- Updated the API contract, backend/frontend READMEs, roadmap, and root chat history to describe implemented behavior and distinguish server credentials from public/protected reads and share links. No tests or builds were run.

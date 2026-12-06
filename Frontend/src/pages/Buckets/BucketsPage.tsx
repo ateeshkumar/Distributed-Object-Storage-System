@@ -4,6 +4,7 @@ import { ApiError, checkReadiness, createBucket, createBucketAccessToken, delete
 import type { AuthSession, Bucket } from '../../types/api'
 import { Icon } from '../../components/ui/Icon'
 import { PasskeySettings } from '../../features/auth/PasskeySettings'
+import { AppCredentialsPanel } from '../../features/credentials/AppCredentialsPanel'
 import ExplorerPage from '../Explorer/ExplorerPage'
 import NodesPage from '../Nodes/NodesPage'
 import { Brand } from '../../components/layout/Brand'
@@ -583,6 +584,8 @@ function BucketAccessDialog({ token, bucket, onClose, onUpdated, onSignOut }: { 
         </section>
       )}
 
+      <AppCredentialsPanel token={token} bucket={bucket} onSignOut={onSignOut} />
+
       {notice && <p role="status" className="mt-3 text-xs text-emerald-700">{notice}</p>}
       {error && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs leading-5 text-rose-800">{error}</p>}
     </DialogShell>
@@ -649,7 +652,7 @@ function DialogShell({ children, onClose, labelledBy }: DialogShellProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
-        className="w-full max-w-[440px] rounded-[22px] border border-white/70 bg-white p-6 shadow-[0_24px_90px_rgba(12,35,26,0.24)] sm:p-7"
+        className="max-h-[calc(100vh-2rem)] w-full max-w-[440px] overflow-y-auto rounded-[22px] border border-white/70 bg-white p-6 shadow-[0_24px_90px_rgba(12,35,26,0.24)] sm:p-7"
       >
         {children}
       </section>

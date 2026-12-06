@@ -7,8 +7,7 @@ export interface ApiErrorResponse {
   error: string
 }
 
-// Contract vocabulary for a future app credential. No current API route issues
-// or enforces these grants; the initial scope is one bucket per credential.
+// Permissions enforced by the trusted-backend app credential API.
 export type AppPermission =
   | 'objects:list'
   | 'objects:read'
@@ -19,6 +18,48 @@ export type AppPermission =
 export interface AppCredentialGrant {
   bucket_id: string
   actions: AppPermission[]
+}
+
+export interface AppCredential {
+  id: string
+  bucket_id: string
+  name: string
+  actions: AppPermission[]
+  created_at: string
+  expires_at: string
+  last_used_at: string | null
+  rotated_at: string | null
+  revoked_at: string | null
+}
+
+export interface AppCredentialSecret {
+  credential: AppCredential
+  secret: string
+}
+
+export interface AppCredentialPage {
+  credentials: AppCredential[]
+  limit: number
+  offset: number
+  has_more: boolean
+  max_active_per_bucket: number
+  active_count: number
+}
+
+export interface AppCredentialAuditEvent {
+  id: string
+  credential_id: string | null
+  credential_name: string
+  event_type: 'created' | 'rotated' | 'revoked'
+  metadata: Record<string, unknown>
+  created_at: string
+}
+
+export interface AppCredentialAuditPage {
+  events: AppCredentialAuditEvent[]
+  limit: number
+  offset: number
+  has_more: boolean
 }
 
 export interface AuthSession {

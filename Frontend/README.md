@@ -22,7 +22,7 @@ npm.cmd run lint
 
 ## Source layout
 
-The typed frontend API client in `src/services/api.ts` follows the v1 contract. It covers owner workflows and exposes public/protected bucket reads, share-link reads, version selection, and range requests for browser integrations. App credentials are not available yet. See the [API contract](../docs/API_CONTRACT.md) and [integration roadmap](../docs/APP_INTEGRATION_ROADMAP.md).
+The typed frontend API client in `src/services/api.ts` follows the v1 contract. It covers owner workflows and exposes public/protected bucket reads, share-link reads, version selection, and range requests. Bucket access settings include app-credential creation, permission selection, expiry, rotation, revocation, and audit history. Show generated secrets only to trusted server operators; never embed them in browser application code. See the [API contract](../docs/API_CONTRACT.md) and [integration roadmap](../docs/APP_INTEGRATION_ROADMAP.md).
 
 ```text
 src/

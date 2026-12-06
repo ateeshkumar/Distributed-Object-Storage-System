@@ -8,12 +8,12 @@ This roadmap targets S3-inspired storage behavior through this project's API. It
 
 ## Current baseline
 
-- The v1 contract is documented in [API_CONTRACT.md](API_CONTRACT.md), represented by Go response DTOs and matching frontend TypeScript types, and exposed through frontend services for owner, public/protected, and share-link reads. App credentials remain future work; the contract starts them at one bucket per credential.
+- The v1 contract is documented in [API_CONTRACT.md](API_CONTRACT.md), represented by Go response DTOs and matching frontend TypeScript types, and exposed through frontend services for owner, public/protected, and share-link reads. App credentials are scoped to one bucket each; credential management is implemented, while signed transfer URLs and SDKs remain future work.
 - Owners can set a bucket to `private`, `public`, or `protected` and configure exact website origins.
 - Public buckets support anonymous object listing and versioned reads. Protected bucket listing and direct reads require a bucket-scoped `X-Bucket-Token`.
 - Bucket read tokens are stored hashed, expire after 30 days, and can be revoked. Changing bucket access mode revokes active bucket tokens and object share links.
 - Explicit object share links grant read access to one key's available versions. They work in public or protected mode and are bearer credentials.
-- Upload, multipart upload, bucket management, and object management still require an ObjectStore user bearer token. There is no supported SDK for other applications yet.
+- Bucket management stays user-session-only. Trusted backend apps can now use one-bucket app credentials for the selected object and multipart actions. There is no supported client SDK yet.
 - CORS origin rules control browser access. They do not authenticate a caller and cannot protect a credential embedded in frontend code.
 
 ## Phases
@@ -21,10 +21,10 @@ This roadmap targets S3-inspired storage behavior through this project's API. It
 ### 1. Define the integration API contract
 
 - **Complete:** [API_CONTRACT.md](API_CONTRACT.md) documents current v1 endpoints, pagination, version selection, checksums, ranges, multipart states, limits, and errors. Go response DTOs and frontend API types/services represent these shapes and access paths.
-- **Defined for the future app-credential implementation:** explicit actions are `objects:list`, `objects:read`, `objects:write`, `objects:delete`, and `uploads:multipart`; each credential is scoped to one bucket. Multi-bucket and key-prefix scopes are deferred.
-- The reference distinguishes public reads, protected bucket-token reads, explicit share links, and authenticated owner operations. The action permissions are not yet enforced by current credentials.
+- **Defined and implemented for app credentials:** explicit actions are `objects:list`, `objects:read`, `objects:write`, `objects:delete`, and `uploads:multipart`; each credential is scoped to one bucket. Multi-bucket and key-prefix scopes are deferred.
+- The reference distinguishes public reads, protected bucket-token reads, explicit share links, and authenticated owner operations. The five app actions are enforced on trusted-backend data routes.
 
-**Acceptance:** An app developer can tell which endpoint and permission it needs for each operation without using the interactive console. **Status: complete for documenting current behavior and the target permission model.**
+**Acceptance:** An app developer can tell which endpoint and permission it needs for each operation without using the interactive console. **Status: complete.** The contract documents the current behavior and enforced app-credential permission model.
 
 ### 2. Add app credentials for trusted backends
 
@@ -34,6 +34,8 @@ This roadmap targets S3-inspired storage behavior through this project's API. It
 - Add rate limits and a maximum active-credential count per bucket or user.
 
 **Acceptance:** A backend service can list, read, upload, or delete only the actions and bucket objects granted to its credential. Revoked and expired credentials fail immediately.
+
+**Status: complete.** The API issues one-time `os_app_` secrets, stores only SHA-256 hashes, enforces one-bucket action grants on object and multipart routes, supports expiry/revocation/rotation and audit history, records last use, caps active credentials per bucket, and applies per-credential request limits.
 
 ### 3. Add short-lived signed transfer URLs
 
