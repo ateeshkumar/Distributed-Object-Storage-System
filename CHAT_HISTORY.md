@@ -259,3 +259,12 @@ The user asked for milestone 7: track replicas, verify integrity, and restore mi
 - Confirmed the maintenance loop schedules stale-replica checksum checks and repairs under-replicated active chunks using a verified source, then records the restored replica. The health endpoint reports under-replicated chunk count.
 - Extended node status with available replicas, failed replicas, and available replicas due for periodic checksum verification. The Nodes view surfaces those counts beside capacity and heartbeat health.
 - Updated frontend/backend/root documentation and this history. Frontend production build, backend `go build ./...`, `gofmt -d`, and `git diff --check` passed. No tests or live database/Compose repair run was performed.
+
+## Folder uploads (2026-12-06)
+
+The user asked to add folder uploads in the frontend.
+
+- Added an **Upload folder** action in the object explorer with a browser directory picker. It uploads files sequentially and maps each file's folder-relative path into its object key, preserving nested directories; users can optionally add a key prefix.
+- Reuses the existing direct upload for smaller files and the multipart transfer/retry/checksum/resume flow for files at least 16 MiB. Saved multipart sessions are matched by bucket, key, filename, size, and modified time when continuing a paused batch.
+- Shows folder size/file count, current path, per-part retry/check state, aggregate progress, pause, continue, and completed-file count. Empty folders have no files to create because the object API stores file objects.
+- Updated root and frontend READMEs. `npm.cmd run build` passed after removing one unused local discovered by TypeScript. No browser folder-picker or live storage upload flow was run.

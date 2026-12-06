@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Icon } from '../../components/ui/Icon'
+import { FolderUploadDialog } from '../../features/objects/FolderUploadDialog'
 import { MultipartUploadDialog } from '../../features/multipart/MultipartUploadDialog'
 import { multipartStorageKey, readMultipartSessions, removeMultipartSession, upsertMultipartSession, writeMultipartSessions, type SavedMultipartUpload } from '../../features/multipart/sessions'
 import { ChecksumValue } from '../../features/objects/ChecksumValue'
@@ -29,6 +30,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
   const [offset, setOffset] = useState(0)
   const [refreshID, setRefreshID] = useState(0)
   const [showUpload, setShowUpload] = useState(false)
+  const [showFolderUpload, setShowFolderUpload] = useState(false)
   const [selectedObject, setSelectedObject] = useState<StoredObject | null>(null)
   const [objectToDelete, setObjectToDelete] = useState<StoredObject | null>(null)
   const [deleteError, setDeleteError] = useState('')
@@ -111,7 +113,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
     try {
       return await uploadObject(session.access_token, bucket.id, key, file, signal)
     } catch (error) {
-      handleRequestError(error)
+      if (!(error instanceof DOMException && error.name === 'AbortError')) handleRequestError(error)
       throw error
     }
   }
@@ -125,6 +127,26 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
     setOffset(0)
     setRefreshID((value) => value + 1)
     setNotice({ tone: 'success', message: `Uploaded “${created.key}”. SHA-256: ${created.checksum_sha256}` })
+  }
+
+  function handleFolderUploadFinished(uploadedCount: number) {
+    setShowFolderUpload(false)
+    setPrefix('')
+    setPrefixInput('')
+    setOffset(0)
+    setRefreshID((value) => value + 1)
+    setNotice({ tone: 'success', message: `Uploaded ${uploadedCount.toLocaleString()} file${uploadedCount === 1 ? '' : 's'} from the selected folder.` })
+  }
+
+  function handleFolderUploadClosed(uploadedCount: number) {
+    setShowFolderUpload(false)
+    if (uploadedCount > 0) {
+      setPrefix('')
+      setPrefixInput('')
+      setOffset(0)
+      setRefreshID((value) => value + 1)
+      setNotice({ tone: 'success', message: `Uploaded ${uploadedCount.toLocaleString()} file${uploadedCount === 1 ? '' : 's'} before closing the folder upload.` })
+    }
   }
 
   async function handleAbortMultipart(saved: SavedMultipartUpload) {
@@ -211,6 +233,16 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
               title="Refresh objects"
             >
               <Icon name="refresh" className={`size-4 ${isLoading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowFolderUpload(true)}
+              title="Upload folder"
+              aria-label="Upload folder"
+              className="inline-flex size-10 items-center justify-center rounded-xl border border-[#e0e8e2] bg-white text-[#62766b] transition hover:border-[#b8d0c1] hover:text-[#167b62] sm:w-auto sm:gap-2 sm:px-3.5 sm:text-sm sm:font-semibold"
+            >
+              <Icon name="folder" className="size-4" />
+              <span className="hidden sm:inline">Upload folder</span>
             </button>
             <button
               type="button"
@@ -343,6 +375,9 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
                   <button type="button" onClick={() => { setResumeUpload(undefined); setShowUpload(true) }} className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-[#e5f2ea] px-4 text-sm font-semibold text-[#167b62] transition hover:bg-[#d9ecdf]">
                     <Icon name="upload" className="size-4" /> Upload an object
                   </button>
+                  <button type="button" onClick={() => setShowFolderUpload(true)} className="ml-2 mt-4 inline-flex h-10 items-center gap-2 rounded-lg border border-[#dce7df] bg-white px-4 text-sm font-semibold text-[#557263] transition hover:border-[#b8d0c1] hover:text-[#167b62]">
+                    <Icon name="folder" className="size-4" /> Upload a folder
+                  </button>
                 </div>
               )}
             </div>
@@ -364,6 +399,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
       </section>
 
       {showUpload && <MultipartUploadDialog key={resumeUpload?.upload_id ?? 'new'} token={session.access_token} bucket={bucket} existingSession={resumeUpload} onDirectUpload={handleDirectUpload} onSession={saveMultipartSession} onAbortSession={handleAbortMultipart} onComplete={handleUploadComplete} onFailure={handleRequestError} onClose={() => { setShowUpload(false); setResumeUpload(undefined) }} />}
+      {showFolderUpload && <FolderUploadDialog token={session.access_token} bucket={bucket} savedSessions={multipartSessions} onDirectUpload={handleDirectUpload} onSession={saveMultipartSession} onMultipartComplete={forgetMultipartSession} onFailure={handleRequestError} onFinished={handleFolderUploadFinished} onClose={handleFolderUploadClosed} />}
       {selectedObject && <MetadataDialog token={session.access_token} object={selectedObject} onClose={() => setSelectedObject(null)} onUnauthorized={onSignOut} />}
       {objectToDelete && <DeleteObjectDialog object={objectToDelete} isDeleting={deletingID === objectToDelete.id} error={deleteError} onClose={() => setObjectToDelete(null)} onDelete={() => void handleDelete()} />}
     </div>

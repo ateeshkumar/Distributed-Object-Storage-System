@@ -1,6 +1,6 @@
 ﻿# ObjectStore frontend
 
-The storage console uses React, TypeScript, Vite, and Tailwind CSS v4. It supports account registration and password or device-passkey login, private bucket management, a storage-node health/capacity view, and a bucket object explorer with binary and resumable multipart uploads, downloads, metadata, SHA-256 checksums, and deletion.
+The storage console uses React, TypeScript, Vite, and Tailwind CSS v4. It supports account registration and password or device-passkey login, private bucket management, a storage-node health/capacity view, and a bucket object explorer with file/folder upload, resumable multipart uploads, downloads, metadata, SHA-256 checksums, and deletion.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ npm.cmd install
 npm.cmd run dev
 ```
 
-Vite proxies `/api/*` requests to `http://localhost:8080`, so local development does not need a separate CORS setup. The frontend stores the short-lived bearer token in `sessionStorage` and clears it when you sign out. After signing in, open a bucket to browse, filter, upload, download, inspect metadata, or delete its objects. Large uploads use bounded parts, per-part SHA-256 checksums, automatic retries, and resumable sessions. The browser saves only session metadata in local storage; to resume, select the same file again. Smaller files can use the regular binary upload path. Downloads stream to disk in browsers that support the File System Access API. Other browsers use a Blob fallback that buffers the full download in browser memory, so use a supported browser for very large downloads. The API calculates and returns each object's SHA-256 checksum, which is shown in the explorer and metadata panel. After signing in, use **Passkeys** to add or remove a device passkey. Browsers require HTTPS for passkeys except on `localhost`; the local Vite origin is `http://localhost:5173`.
+Vite proxies `/api/*` requests to `http://localhost:8080`, so local development does not need a separate CORS setup. The frontend stores the short-lived bearer token in `sessionStorage` and clears it when you sign out. After signing in, open a bucket to browse, filter, upload, download, inspect metadata, or delete its objects. Use **Upload folder** to send every file in a selected folder; nested relative paths become object-key paths, and an optional prefix can be added. Files upload sequentially, with large files using bounded multipart parts, per-part SHA-256 checksums, automatic retries, and resumable sessions. The browser saves only session metadata in local storage; to resume an interrupted large file, select the same file again. Smaller files use the regular binary upload path. Downloads stream to disk in browsers that support the File System Access API. Other browsers use a Blob fallback that buffers the full download in browser memory, so use a supported browser for very large downloads. The API calculates and returns each object's SHA-256 checksum, which is shown in the explorer and metadata panel. After signing in, use **Passkeys** to add or remove a device passkey. Browsers require HTTPS for passkeys except on `localhost`; the local Vite origin is `http://localhost:5173`.
 
 ## Build and lint
 
@@ -32,7 +32,7 @@ src/
 │   └── storage/      Bucket display components
 ├── features/
 │   ├── auth/         Registration, password/passkey sign-in, and passkey settings
-│   ├── objects/      Reusable object and checksum controls
+│   ├── objects/      Object, checksum, and folder upload controls
 │   ├── multipart/    Multipart transfer, resumable session storage, and upload dialog
 │   └── replication/  Planned
 ├── pages/

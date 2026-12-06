@@ -2,7 +2,7 @@
 
 ObjectStore is a learning project for building an S3-inspired distributed object storage system. It has a React + TypeScript storage console styled with Tailwind CSS and a Go REST API backed by PostgreSQL, with separate local-disk storage nodes for replicated object chunks.
 
-> **Current status:** The backend includes registration/login, owner-scoped buckets, versioned objects, streamed uploads/downloads, byte ranges, resumable multipart uploads, SHA-256 chunk validation, authenticated storage-node heartbeats, capacity-aware replica placement, background repair, and metrics. The Tailwind frontend supports bucket management, object browsing, node health/capacity/placement reporting, binary and resumable multipart uploads, downloads, metadata, checksums, prefix filtering, and deletion. The Compose stack runs PostgreSQL, the API, and three storage nodes.
+> **Current status:** The backend includes registration/login, owner-scoped buckets, versioned objects, streamed uploads/downloads, byte ranges, resumable multipart uploads, SHA-256 chunk validation, authenticated storage-node heartbeats, capacity-aware replica placement, background repair, and metrics. The Tailwind frontend supports bucket management, object browsing, folder upload with preserved relative paths, node health/capacity/placement reporting, binary and resumable multipart uploads, downloads, metadata, checksums, prefix filtering, and deletion. The Compose stack runs PostgreSQL, the API, and three storage nodes.
 
 ## Project layout
 
@@ -145,7 +145,7 @@ npm.cmd install
 npm.cmd run dev
 ```
 
-Vite prints the local development URL in the terminal. The dev server proxies `/api/*` calls to the Go API at `http://localhost:8080`. The console supports registration, login, bucket management, and object browsing, direct or resumable multipart upload, download, metadata, checksum, and deletion workflows. Multipart sessions retry failed parts, verify SHA-256 checksums, and can resume after closing the dialog or browser by selecting the same file from the **Resumable uploads** panel. Downloads stream to disk in browsers with the File System Access API; other browsers use a memory-buffered fallback.
+Vite prints the local development URL in the terminal. The dev server proxies `/api/*` calls to the Go API at `http://localhost:8080`. The console supports registration, login, bucket management, and object browsing, direct or resumable multipart upload, folder upload with nested object-key paths, download, metadata, checksum, and deletion workflows. Multipart sessions retry failed parts, verify SHA-256 checksums, and can resume after closing the dialog or browser by selecting the same file from the **Resumable uploads** panel. Downloads stream to disk in browsers with the File System Access API; other browsers use a memory-buffered fallback.
 
 ## Planned next milestones
 
