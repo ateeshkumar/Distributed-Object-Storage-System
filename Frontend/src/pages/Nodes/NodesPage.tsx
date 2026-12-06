@@ -182,7 +182,10 @@ function NodeCard({ node }: { node: StorageNode }) {
 
         <div className="flex items-center gap-2 rounded-xl border border-[#edf1ee] bg-[#fbfcfb] px-3 py-2 lg:min-w-32">
           <Icon name="database" className="size-4 text-[#668173]" />
-          <div><p className="text-sm font-semibold tabular-nums text-[#40574a]">{node.replica_count.toLocaleString()}</p><p className="text-[10px] text-[#8a9891]">recorded replicas</p></div>
+          <div>
+            <p className="text-sm font-semibold tabular-nums text-[#40574a]">{node.replica_count.toLocaleString()} available</p>
+            <p className={`text-[10px] ${node.failed_replica_count > 0 ? 'text-rose-600' : 'text-[#8a9891]'}`}>{node.failed_replica_count.toLocaleString()} failed · {node.verification_due_count.toLocaleString()} checks due</p>
+          </div>
         </div>
       </div>
     </li>

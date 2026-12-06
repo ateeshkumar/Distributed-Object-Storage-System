@@ -244,9 +244,18 @@ The user asked to implement milestone 5: resumable multipart uploads with retrie
 
 The user asked for milestone 6: node registration, health/capacity reporting, and placement. The backend already registered nodes through authenticated heartbeats, reported stale nodes as offline, and placed replicas on distinct healthy nodes with adequate reported free space. Completed the remaining visibility work and added per-node placement counts.
 
-- Extended `GET /api/v1/nodes` with each node's count of recorded available replicas. Updated the shared node-list query in the storage service to return the same field.
+- Extended `GET /api/v1/nodes` with each node's available and failed replica counts, plus available replicas due for checksum verification. Updated the shared node-list query in the storage service to return the same fields.
 - Added typed frontend calls for node status and the authenticated monitoring health summary.
-- Added a Storage nodes view accessible from the bucket workspace. It refreshes every 10 seconds and shows healthy/offline status, last heartbeat, used and free capacity, recorded replica counts, and under-replicated chunk count.
+- Added a Storage nodes view accessible from the bucket workspace. It refreshes every 10 seconds and shows healthy/offline status, last heartbeat, used and free capacity, available/failed/verification-due replica counts, and under-replicated chunk count.
 - Updated root, frontend, and backend READMEs. Node reporting and placement visibility are documented; the active Nodes page is in the frontend source map.
 - Removed the root `.gitignore` exclusion for this history file so it remains available for version control as requested.
 - `npm.cmd run build` passed. Backend `go build ./...` passed after redirecting its cache to the writable temp directory because the default Windows Go cache returned access denied. No tests or live database/Compose flow were run.
+
+## Replication integrity and repair review (2026-12-06)
+
+The user asked for milestone 7: track replicas, verify integrity, and restore missing copies. Audited the existing backend and made replica integrity and repair state visible in the node report and console.
+
+- Confirmed `chunk_replicas` tracks the per-node state and last verification timestamp. Storage-node PUT/GET paths calculate SHA-256 and reject corrupt chunks; the API marks unreadable or failed checksum copies as failed.
+- Confirmed the maintenance loop schedules stale-replica checksum checks and repairs under-replicated active chunks using a verified source, then records the restored replica. The health endpoint reports under-replicated chunk count.
+- Extended node status with available replicas, failed replicas, and available replicas due for periodic checksum verification. The Nodes view surfaces those counts beside capacity and heartbeat health.
+- Updated frontend/backend/root documentation and this history. Frontend production build, backend `go build ./...`, `gofmt -d`, and `git diff --check` passed. No tests or live database/Compose repair run was performed.

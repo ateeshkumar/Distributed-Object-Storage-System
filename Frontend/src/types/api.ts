@@ -80,6 +80,8 @@ export interface StorageNode {
   capacity_bytes: number
   used_bytes: number
   replica_count: number
+  failed_replica_count: number
+  verification_due_count: number
   last_heartbeat: string | null
 }
 

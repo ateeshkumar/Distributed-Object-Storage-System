@@ -49,4 +49,4 @@ src/
 └── utils/            Formatting and validation helpers
 ```
 
-The current console implements authentication, bucket management, direct and resumable object workflows, and storage-node health/capacity reporting. Node heartbeats refresh every 10 seconds in the view. Replication controls, dashboards, and detailed monitoring screens remain planned.
+The current console implements authentication, bucket management, direct and resumable object workflows, and storage-node health/capacity reporting. The Nodes view refreshes every 10 seconds and shows available, failed, and verification-due replicas per node alongside cluster under-replication. Replication controls, dashboards, and detailed monitoring screens remain planned.
