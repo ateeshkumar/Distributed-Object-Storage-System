@@ -190,15 +190,15 @@ func (h *Handler) updateAccess(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not update bucket access"})
 		return
 	}
-	if oldMode != request.AccessMode {
+	if oldMode != request.AccessMode || request.AccessMode == "private" {
 		if _, err := tx.Exec(r.Context(), "UPDATE bucket_access_tokens SET revoked_at = NOW() WHERE bucket_id = $1 AND revoked_at IS NULL", bucketID); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not rotate bucket access tokens"})
 			return
 		}
 	}
-	if request.AccessMode == "private" {
+	if oldMode != request.AccessMode || request.AccessMode == "private" {
 		if _, err := tx.Exec(r.Context(), "UPDATE object_shares SET revoked_at = NOW() WHERE bucket_id = $1 AND revoked_at IS NULL", bucketID); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not revoke public share links"})
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not rotate public share links"})
 			return
 		}
 	}

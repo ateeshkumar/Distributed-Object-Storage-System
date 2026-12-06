@@ -33,9 +33,9 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Compose builds both Go executables, starts PostgreSQL, waits for database readiness, starts the API, then starts three storage nodes. The API applies embedded migrations at startup. After the containers become healthy, the API is at `http://localhost:18080`; the frontend development server can use it through the `/api` Vite proxy. For the single-node object-storage mode, see [Backend/README.md](Backend/README.md) for the `REPLICATION_FACTOR=1` Compose command.
+Compose builds both Go executables, starts PostgreSQL, waits for database readiness, starts the API, then starts three storage nodes. The API applies embedded migrations at startup. After the containers become healthy, the API is at `http://localhost:28080`; the frontend development server can use it through the `/api` Vite proxy. For the single-node object-storage mode, see [Backend/README.md](Backend/README.md) for the `REPLICATION_FACTOR=1` Compose command.
 
-The default database password and signing tokens are for local development only. To override them, copy `.env.example` to `.env` and change the values before starting. PostgreSQL is published only on `127.0.0.1:5433` and the API only on `127.0.0.1:18080` by default; change `POSTGRES_PORT` or `API_PORT` if those host ports are occupied. The frontend Vite proxy reads `API_PORT` from the root `.env` file. The API connects to PostgreSQL over the Compose network on port `5432`, and storage-node ports are internal to that network. Passkeys default to the local Vite origin `http://localhost:5173` with relying-party ID `localhost`; set `WEBAUTHN_ORIGIN` and `WEBAUTHN_RP_ID` to your deployed HTTPS frontend origin and host when deploying. See [docs/OPERATIONS.md](docs/OPERATIONS.md) for deployment and backup guidance.
+The default database password and signing tokens are for local development only. To override them, copy `.env.example` to `.env` and change the values before starting. PostgreSQL is published only on `127.0.0.1:5433` and the API only on `127.0.0.1:28080` by default; change `POSTGRES_PORT` or `API_PORT` if those host ports are occupied. The frontend Vite proxy reads `API_PORT` from the root `.env` file. The API connects to PostgreSQL over the Compose network on port `5432`, and storage-node ports are internal to that network. Passkeys default to the local Vite origin `http://localhost:5173` with relying-party ID `localhost`; set `WEBAUTHN_ORIGIN` and `WEBAUTHN_RP_ID` to your deployed HTTPS frontend origin and host when deploying. See [docs/OPERATIONS.md](docs/OPERATIONS.md) for deployment and backup guidance.
 
 Stop the containers while keeping persistent data with `docker compose down`. `docker compose down -v` also removes the PostgreSQL and storage-node data volumes.
 
@@ -83,15 +83,15 @@ Example registration and bucket request from PowerShell:
 
 ```powershell
 $body = @{ email = "dev@example.com"; password = "correct-horse-battery" } | ConvertTo-Json
-$session = Invoke-RestMethod -Method Post -Uri "http://localhost:18080/api/v1/auth/register" -ContentType "application/json" -Body $body
+$session = Invoke-RestMethod -Method Post -Uri "http://localhost:28080/api/v1/auth/register" -ContentType "application/json" -Body $body
 $headers = @{ Authorization = "Bearer $($session.access_token)" }
 
-$bucket = Invoke-RestMethod -Method Post -Uri "http://localhost:18080/api/v1/buckets" -Headers $headers -ContentType "application/json" -Body (@{ name = "my-files" } | ConvertTo-Json)
+$bucket = Invoke-RestMethod -Method Post -Uri "http://localhost:28080/api/v1/buckets" -Headers $headers -ContentType "application/json" -Body (@{ name = "my-files" } | ConvertTo-Json)
 ```
 
 ### Bucket endpoints
 
-All bucket endpoints require `Authorization: Bearer <access_token>`. The API scopes queries to the authenticated user's ID.
+Bucket management endpoints require `Authorization: Bearer <access_token>`. The API scopes owner operations to the authenticated user's ID; public read access is controlled separately by each bucket's access mode.
 
 | Method | Path | Description |
 | --- | --- | --- |
@@ -104,7 +104,7 @@ All bucket endpoints require `Authorization: Bearer <access_token>`. The API sco
 
 Bucket names must be 3–63 lowercase letters, numbers, dots, or hyphens; they must start and end with a letter or number. A duplicate name for the same user returns `409`, as does deleting a non-empty bucket.
 
-Buckets default to `private`. **Public** allows anonymous listing and reads; **protected** requires `X-Bucket-Token` and can additionally restrict browser origins. Configure origins as exact values such as `https://app.example.com` (one per line, with scheme and optional port). The public read route is `GET /api/v1/access/buckets/{bucketID}/objects`: omit `key` to list, or set `key` and optional `v=1` to stream a version. CORS only affects browser JavaScript; it is not authentication. Private mode blocks public bucket routes and revokes outstanding bucket tokens and object share links.
+Buckets default to `private`. **Public** allows anonymous listing and reads; **protected** requires `X-Bucket-Token` and can additionally restrict browser origins. Configure origins as exact values such as `https://app.example.com` (one per line, with scheme and optional port). The public read route is `GET /api/v1/access/buckets/{bucketID}/objects`: omit `key` to list, or set `key` and optional `v=1` to stream a version. CORS only affects browser JavaScript; it is not authentication. A deliberately created object share URL is a separate key-scoped bearer capability in public or protected mode. Private mode blocks public bucket routes and revokes outstanding bucket tokens and object share links.
 
 ### Object endpoints
 
@@ -129,11 +129,11 @@ Example upload and range download:
 ```powershell
 $file = "./sample.bin"
 $key = [uri]::EscapeDataString("reports/sample.bin")
-$object = Invoke-RestMethod -Method Post -Uri "http://localhost:18080/api/v1/buckets/$($bucket.id)/objects?key=$key" -Headers $headers -ContentType "application/octet-stream" -InFile $file
-Invoke-WebRequest -Method Get -Uri "http://localhost:18080/api/v1/objects/$($object.id)/download" -Headers $headers -OutFile "./download.bin"
+$object = Invoke-RestMethod -Method Post -Uri "http://localhost:28080/api/v1/buckets/$($bucket.id)/objects?key=$key" -Headers $headers -ContentType "application/octet-stream" -InFile $file
+Invoke-WebRequest -Method Get -Uri "http://localhost:28080/api/v1/objects/$($object.id)/download" -Headers $headers -OutFile "./download.bin"
 ```
 
-Object version identity is the exact bucket and object key. Each successful upload to the same key creates the next version, even if the bytes are identical; a different key starts a separate version sequence. The Explorer shows the current version, reports the version number after upload, and provides **History** to list and download older versions. **Share** creates a direct read URL such as `http://localhost:18080/api/v1/shared/{token}?v=1`; anyone with the link can read available versions of that key. Use **Disable all links** to revoke the key's share links. Share URLs are bearer credentials.
+Object version identity is the exact bucket and object key. Each successful upload to the same key creates the next version, even if the bytes are identical; a different key starts a separate version sequence. The Explorer shows the current version, reports the version number after upload, and provides **History** to list and download older versions. **Share** creates a direct read URL such as `http://localhost:28080/api/v1/shared/{token}?v=1` for public and protected buckets; anyone with the link can read available versions of that key. Use **Disable all links** to revoke the key's share links. Share URLs are bearer credentials.
 
 ### Multipart upload endpoints
 
@@ -157,7 +157,7 @@ npm.cmd install
 npm.cmd run dev
 ```
 
-Vite prints the local development URL in the terminal. The dev server proxies `/api/*` calls to the Go API using the root `.env` file's `API_PORT` (default `18080`). The console supports registration, login, bucket management, and object browsing, direct or resumable multipart upload, folder upload with nested object-key paths, download, metadata, checksum, and deletion workflows. Multipart sessions retry failed parts, verify SHA-256 checksums, and can resume after closing the dialog or browser by selecting the same file from the **Resumable uploads** panel. Downloads stream to disk in browsers with the File System Access API; other browsers use a memory-buffered fallback.
+Vite prints the local development URL in the terminal. The dev server proxies `/api/*` calls to the Go API using the root `.env` file's `API_PORT` (default `28080`). The console supports registration, login, bucket management, and object browsing, direct or resumable multipart upload, folder upload with nested object-key paths, download, metadata, checksum, and deletion workflows. Multipart sessions retry failed parts, verify SHA-256 checksums, and can resume after closing the dialog or browser by selecting the same file from the **Resumable uploads** panel. Downloads stream to disk in browsers with the File System Access API; other browsers use a memory-buffered fallback.
 
 ## Planned next milestones
 

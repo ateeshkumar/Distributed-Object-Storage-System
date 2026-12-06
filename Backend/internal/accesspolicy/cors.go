@@ -31,7 +31,7 @@ func NormalizeOrigins(values []string) ([]string, error) {
 
 func NormalizeOrigin(value string) (string, error) {
 	parsed, err := url.Parse(strings.TrimSpace(value))
-	if err != nil || parsed.Opaque != "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") || strings.HasSuffix(parsed.Host, ":") {
+	if err != nil || parsed.Opaque != "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") || strings.HasSuffix(parsed.Host, ":") || strings.Contains(parsed.Host, "*") {
 		return "", errors.New("invalid origin")
 	}
 	scheme := strings.ToLower(parsed.Scheme)

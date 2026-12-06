@@ -28,8 +28,8 @@ The default Compose stack has three storage nodes and `REPLICATION_FACTOR=2`. Ke
 5. Confirm API liveness and database readiness:
 
    ```powershell
-   curl.exe -fsS http://127.0.0.1:18080/api/v1/health
-   curl.exe -fsS http://127.0.0.1:18080/api/v1/ready
+   curl.exe -fsS http://127.0.0.1:28080/api/v1/health
+   curl.exe -fsS http://127.0.0.1:28080/api/v1/ready
    ```
 
 6. Sign in and open **Storage nodes**. Wait for the configured number of nodes to show healthy before testing writes. Readiness checks PostgreSQL; it does not mean that the replication factor is available.
@@ -73,4 +73,4 @@ Do not run `docker compose down -v` on a deployment: it deletes named data volum
 
 ## Security boundary
 
-The default Compose secrets are development-only. The API and Compose stack do not terminate TLS. Serve the frontend and API through HTTPS, keep database and storage-node ports off the public network, rotate strong secrets deliberately, and do not expose `/metrics` or internal node endpoints to untrusted networks. Public share URLs are bearer capabilities: anyone holding one can read available versions of its object key until the owner revokes that key's links. Do not post them publicly unless that access is intended. For multi-host or multi-API production deployments, add orchestration, coordinated worker leadership, managed backups, and a tested database/storage recovery design first.
+The default Compose secrets are development-only. The API and Compose stack do not terminate TLS. Serve the frontend and API through HTTPS, keep database and storage-node ports off the public network, rotate strong secrets deliberately, and do not expose `/metrics` or internal node endpoints to untrusted networks. Buckets default to private; public mode permits anonymous reads, while protected mode requires a random bucket token on `X-Bucket-Token` for listing and direct object reads. Exact CORS origins are an additional browser control and do not replace authentication. Explicit object share URLs are scoped bearer capabilities that work in public or protected mode; anyone holding one can read available versions of its object key until the owner revokes links or changes the bucket mode. Do not post them publicly unless that access is intended. For multi-host or multi-API production deployments, add orchestration, coordinated worker leadership, managed backups, and a tested database/storage recovery design first.

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -44,12 +45,12 @@ func (h *Handler) createShare(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "object not found"})
 		return
 	}
-	if accessMode == "private" {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "set the bucket access mode to public or protected before creating a public share link"})
-		return
-	}
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not create share link"})
+		return
+	}
+	if accessMode == "private" {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "set the bucket access mode to public or protected before creating an object share link"})
 		return
 	}
 
@@ -117,41 +118,18 @@ func (h *Handler) revokeShares(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) sharedDownload(w http.ResponseWriter, r *http.Request) {
-	token := chi.URLParam(r, "token")
-	if token == "" {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "share link not found"})
-		return
-	}
-	digest := sha256.Sum256([]byte(token))
-	hash := hex.EncodeToString(digest[:])
-	var bucketID pgtype.UUID
-	var key string
-	var accessMode string
-	var allowedOrigins []string
-	err := h.db.QueryRow(r.Context(), `
-		SELECT s.bucket_id, s.object_key, b.access_mode, b.allowed_origins
-		FROM object_shares s JOIN buckets b ON b.id = s.bucket_id
-		WHERE s.token_hash = $1 AND s.revoked_at IS NULL
-	`, hash).Scan(&bucketID, &key, &accessMode, &allowedOrigins)
-	if err == pgx.ErrNoRows {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "share link not found"})
-		return
-	}
-	if accessMode == "private" {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "share link not found"})
+	bucketID, key, allowedOrigins, ok := h.resolveShare(w, r)
+	if !ok {
 		return
 	}
 	if !accesspolicy.SetCORSHeaders(w, r, allowedOrigins, len(allowedOrigins) == 0) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "origin is not allowed for this bucket"})
 		return
 	}
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not resolve share link"})
-		return
-	}
 
 	versionText := r.URL.Query().Get("v")
 	var object Object
+	var err error
 	if versionText == "" {
 		err = h.db.QueryRow(r.Context(), `
 			SELECT id::text, object_key, version_number, size_bytes, content_type, COALESCE(checksum_sha256, ''), created_at, updated_at
@@ -178,4 +156,48 @@ func (h *Handler) sharedDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	h.streamObject(w, r, object, object.ID)
+}
+
+func (h *Handler) sharedOptions(w http.ResponseWriter, r *http.Request) {
+	_, _, allowedOrigins, ok := h.resolveShare(w, r)
+	if !ok {
+		return
+	}
+	if !accesspolicy.SetCORSHeaders(w, r, allowedOrigins, len(allowedOrigins) == 0) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "origin is not allowed for this bucket"})
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) resolveShare(w http.ResponseWriter, r *http.Request) (pgtype.UUID, string, []string, bool) {
+	token := chi.URLParam(r, "token")
+	if token == "" {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "share link not found"})
+		return pgtype.UUID{}, "", nil, false
+	}
+	digest := sha256.Sum256([]byte(token))
+	hash := hex.EncodeToString(digest[:])
+	var bucketID pgtype.UUID
+	var key string
+	var accessMode string
+	var allowedOrigins []string
+	err := h.db.QueryRow(r.Context(), `
+		SELECT s.bucket_id, s.object_key, b.access_mode, b.allowed_origins
+		FROM object_shares s JOIN buckets b ON b.id = s.bucket_id
+		WHERE s.token_hash = $1 AND s.revoked_at IS NULL
+	`, hash).Scan(&bucketID, &key, &accessMode, &allowedOrigins)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "share link not found"})
+		return pgtype.UUID{}, "", nil, false
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not resolve share link"})
+		return pgtype.UUID{}, "", nil, false
+	}
+	if accessMode == "private" {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "share link not found"})
+		return pgtype.UUID{}, "", nil, false
+	}
+	return bucketID, key, allowedOrigins, true
 }

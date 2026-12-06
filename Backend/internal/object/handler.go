@@ -67,6 +67,7 @@ func RegisterRoutes(router chi.Router, db *pgxpool.Pool, storageService *storage
 func RegisterPublicRoutes(router chi.Router, db *pgxpool.Pool, storageService *storage.Service) {
 	handler := &Handler{db: db, storage: storageService}
 	router.Get("/api/v1/shared/{token}", handler.sharedDownload)
+	router.Options("/api/v1/shared/{token}", handler.sharedOptions)
 	router.Get("/api/v1/access/buckets/{bucketID}/objects", handler.bucketAccessObjects)
 	router.Options("/api/v1/access/buckets/{bucketID}/objects", handler.bucketAccessOptions)
 }

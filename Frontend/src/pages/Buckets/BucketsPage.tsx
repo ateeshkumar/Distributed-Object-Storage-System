@@ -472,10 +472,10 @@ function BucketAccessDialog({ token, bucket, onClose, onUpdated, onSignOut }: { 
       const updated = await updateBucketAccess(token, bucket.id, { access_mode: accessMode, allowed_origins: origins })
       onUpdated(updated)
       setOriginsText(updated.allowed_origins.join('\n'))
-      if (bucket.access_mode !== updated.access_mode) {
+      if (bucket.access_mode !== updated.access_mode || updated.access_mode === 'private') {
         setAccessToken('')
         setTokenExpiresAt('')
-        setNotice(updated.access_mode === 'private' ? 'Private mode is active; public links and bucket tokens were revoked.' : 'Access mode changed. Previous bucket tokens were revoked; issue a new token if needed.')
+        setNotice(updated.access_mode === 'private' ? 'Private mode is active; public links and bucket tokens were revoked.' : 'Access mode changed. Previous bucket tokens and object share links were revoked.')
       } else {
         setNotice('Bucket access settings saved.')
       }

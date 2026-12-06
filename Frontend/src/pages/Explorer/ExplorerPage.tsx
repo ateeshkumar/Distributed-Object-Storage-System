@@ -366,6 +366,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
                       onMetadata={() => setSelectedObject(object)}
                       onVersions={() => setVersionsObject(object)}
                       onShare={() => setShareObject(object)}
+                      canShare={bucket.access_mode !== 'private'}
                       onDownload={() => void handleDownload(object)}
                       onDelete={() => { setDeleteError(''); setObjectToDelete(object) }}
                     />
@@ -405,7 +406,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
       {showUpload && <MultipartUploadDialog key={resumeUpload?.upload_id ?? 'new'} token={session.access_token} bucket={bucket} existingSession={resumeUpload} onDirectUpload={handleDirectUpload} onSession={saveMultipartSession} onAbortSession={handleAbortMultipart} onComplete={handleUploadComplete} onFailure={handleRequestError} onClose={() => { setShowUpload(false); setResumeUpload(undefined) }} />}
       {showFolderUpload && <FolderUploadDialog token={session.access_token} bucket={bucket} savedSessions={multipartSessions} onDirectUpload={handleDirectUpload} onSession={saveMultipartSession} onMultipartComplete={forgetMultipartSession} onFailure={handleRequestError} onFinished={handleFolderUploadFinished} onClose={handleFolderUploadClosed} />}
       {selectedObject && <MetadataDialog token={session.access_token} object={selectedObject} onClose={() => setSelectedObject(null)} onUnauthorized={onSignOut} />}
-      {versionsObject && <VersionHistoryDialog key={versionsObject.id} token={session.access_token} bucketID={bucket.id} object={versionsObject} onClose={() => setVersionsObject(null)} onShare={(version) => { setVersionsObject(null); setShareObject(version) }} onUnauthorized={onSignOut} />}
+      {versionsObject && <VersionHistoryDialog key={versionsObject.id} token={session.access_token} bucketID={bucket.id} object={versionsObject} canShare={bucket.access_mode !== 'private'} onClose={() => setVersionsObject(null)} onShare={(version) => { setVersionsObject(null); setShareObject(version) }} onUnauthorized={onSignOut} />}
       {shareObject && <ShareDialog key={shareObject.id} token={session.access_token} object={shareObject} onClose={() => setShareObject(null)} onUnauthorized={onSignOut} />}
       {objectToDelete && <DeleteObjectDialog object={objectToDelete} isDeleting={deletingID === objectToDelete.id} error={deleteError} onClose={() => setObjectToDelete(null)} onDelete={() => void handleDelete()} />}
     </div>
@@ -419,6 +420,7 @@ function ObjectRow({
   onMetadata,
   onVersions,
   onShare,
+  canShare,
   onDownload,
   onDelete,
 }: {
@@ -428,6 +430,7 @@ function ObjectRow({
   onMetadata: () => void
   onVersions: () => void
   onShare: () => void
+  canShare: boolean
   onDownload: () => void
   onDelete: () => void
 }) {
@@ -459,9 +462,9 @@ function ObjectRow({
         <button type="button" onClick={onMetadata} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62]" title="View object metadata">
           <Icon name="info" className="size-3.5" /><span className="lg:hidden xl:inline">Details</span>
         </button>
-        <button type="button" onClick={onShare} className="flex size-8 items-center justify-center rounded-lg text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62]" title="Create a public read link" aria-label={`Share ${object.key}`}>
+        {canShare && <button type="button" onClick={onShare} className="flex size-8 items-center justify-center rounded-lg text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62]" title="Create a public read link" aria-label={`Share ${object.key}`}>
           <Icon name="share" className="size-4" />
-        </button>
+        </button>}
         <button type="button" onClick={onDownload} disabled={downloading} className="flex size-8 items-center justify-center rounded-lg text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62] disabled:opacity-50" title={downloading ? 'Downloading object' : 'Download object'} aria-label={`Download ${object.key}`}>
           <Icon name="download" className={`size-4 ${downloading ? 'animate-bounce' : ''}`} />
         </button>
@@ -487,7 +490,7 @@ function ObjectLoading() {
   )
 }
 
-function VersionHistoryDialog({ token, bucketID, object, onClose, onShare, onUnauthorized }: { token: string; bucketID: string; object: StoredObject; onClose: () => void; onShare: (version: StoredObject) => void; onUnauthorized: () => void }) {
+function VersionHistoryDialog({ token, bucketID, object, canShare, onClose, onShare, onUnauthorized }: { token: string; bucketID: string; object: StoredObject; canShare: boolean; onClose: () => void; onShare: (version: StoredObject) => void; onUnauthorized: () => void }) {
   const [versions, setVersions] = useState<StoredObject[]>([])
   const [offset, setOffset] = useState(0)
   const [hasMore, setHasMore] = useState(false)
@@ -573,9 +576,9 @@ function VersionHistoryDialog({ token, bucketID, object, onClose, onShare, onUna
                   <button type="button" onClick={() => void downloadVersion(version)} disabled={downloadingID === version.id} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62] disabled:opacity-50" title={`Download version ${version.version}`} aria-label={`Download version ${version.version}`}>
                     <Icon name="download" className={`size-4 ${downloadingID === version.id ? 'animate-bounce' : ''}`} />
                   </button>
-                  <button type="button" onClick={() => onShare(version)} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62]" title={`Share version ${version.version}`} aria-label={`Share version ${version.version}`}>
+                  {canShare && <button type="button" onClick={() => onShare(version)} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62]" title={`Share version ${version.version}`} aria-label={`Share version ${version.version}`}>
                     <Icon name="share" className="size-4" />
-                  </button>
+                  </button>}
                 </li>
               )
             })}
@@ -647,7 +650,7 @@ function ShareDialog({ token, object, onClose, onUnauthorized }: { token: string
       <div className="mb-5 flex size-11 items-center justify-center rounded-xl bg-[#e7f3ec] text-[#167b62]"><Icon name="share" className="size-5" /></div>
       <h2 id="object-share-title" className="break-all text-xl font-semibold tracking-[-0.03em] text-[#19372b]">Share object version</h2>
       <p className="mt-1 break-all text-sm text-[#7d8c84]">{object.key} · version {object.version}</p>
-      <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">Anyone with this link can read this key’s available versions without signing in. Set <code>?v=N</code> in the URL to select a version. Revoke links here to stop future access.</p>
+      <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">Anyone with this link can read this key’s available versions without signing in. Set <code>?v=N</code> in the URL to select a version. Revoke links here to stop future access. A bucket access-mode change also revokes its existing share links.</p>
 
       {shareUrl ? (
         <div className="mt-5">

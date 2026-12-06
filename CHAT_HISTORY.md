@@ -306,4 +306,14 @@ The user reported Docker could not bind `127.0.0.1:8080`. No process was listeni
 
 - A local bind probe passed on `127.0.0.1:8081`, `docker compose config --quiet` passed (Docker emitted a warning about inaccessible user config), and `npm.cmd run build` passed.
 
-After the user reported the bind error persisted, found Docker Desktop process `com.docker.backend` listening on `127.0.0.1:8081`. Moved the default host port to `18080`; a local bind probe succeeded there. Updated Compose, `.env.example`, Vite proxy fallback, and active setup/operations/performance docs. Keep the API container's internal port at `8080`.
+After the user reported the bind error persisted, found Docker Desktop process `com.docker.backend` listening on `127.0.0.1:8081`. Moved the default host port to `18080`; a local bind probe succeeded there. A later verification probe found that port unavailable too, so the current default is `28080`. Updated Compose, `.env.example`, Vite proxy fallback, and active setup/operations/performance docs. Keep the API container's internal port at `8080`.
+
+## Bucket access modes and origin/token controls (2026-12-06)
+
+The user asked for verifiable per-bucket private, public, and protected access, including exact website-origin checks and token-based access.
+
+- Added migrations for `access_mode` (defaults to `private`), exact `allowed_origins`, and hashed bucket access tokens with 30-day expiry and revocation.
+- Added owner controls in the bucket list. `public` enables anonymous list/read; `protected` requires `X-Bucket-Token`; `private` disables public reads. Owners can add exact origins, create a token once, and revoke all tokens.
+- Added public read route `GET /api/v1/access/buckets/{bucketID}/objects`, with `key` and optional `v` for byte reads, pagination for listing, CORS preflight, byte-range support, and token validation for protected mode. Writes and management stay owner-authenticated.
+- CORS origin allowlists apply only to browser requests and do not authenticate curl/server clients. Explicit object share URLs remain key-scoped bearer capabilities in public/protected modes; mode changes revoke old share links and access tokens. Private mode revokes lingering links on save.
+- Added origin validation/CORS unit tests. `go test -count=1 ./...`, `go build ./...`, frontend production build, `docker compose config --quiet`, the `127.0.0.1:28080` bind probe, and `git diff --check` passed. Docker printed a warning that its user config was inaccessible, while Compose validation exited successfully. No live database migration or public read was executed here.

@@ -7,7 +7,7 @@ import { defineConfig, loadEnv } from 'vite'
 export default defineConfig(({ mode }) => {
   const projectRoot = resolve(process.cwd(), '..')
   const env = loadEnv(mode, projectRoot, '')
-  const apiPort = env.API_PORT || '18080'
+  const apiPort = env.API_PORT || '28080'
 
   return {
     devtools: {
