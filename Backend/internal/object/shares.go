@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"Backend/internal/accesspolicy"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -24,15 +25,27 @@ func (h *Handler) createShare(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid object id"})
 		return
 	}
+	tx, err := h.db.Begin(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not create share link"})
+		return
+	}
+	defer tx.Rollback(r.Context())
 	var bucketID pgtype.UUID
 	var key string
-	err := h.db.QueryRow(r.Context(), `
-		SELECT o.bucket_id, o.object_key
+	var accessMode string
+	err = tx.QueryRow(r.Context(), `
+		SELECT o.bucket_id, o.object_key, b.access_mode
 		FROM objects o JOIN buckets b ON b.id = o.bucket_id
 		WHERE o.id = $1 AND b.user_id = $2 AND o.status = 'available'
-	`, objectID, userID).Scan(&bucketID, &key)
+		FOR SHARE OF b
+	`, objectID, userID).Scan(&bucketID, &key, &accessMode)
 	if err == pgx.ErrNoRows {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "object not found"})
+		return
+	}
+	if accessMode == "private" {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "set the bucket access mode to public or protected before creating a public share link"})
 		return
 	}
 	if err != nil {
@@ -49,10 +62,14 @@ func (h *Handler) createShare(w http.ResponseWriter, r *http.Request) {
 	tokenDigest := sha256.Sum256([]byte(token))
 	hash := hex.EncodeToString(tokenDigest[:])
 	var shareID string
-	if err := h.db.QueryRow(r.Context(), `
+	if err := tx.QueryRow(r.Context(), `
 		INSERT INTO object_shares (bucket_id, object_key, token_hash, created_by)
 		VALUES ($1, $2, $3, $4) RETURNING id::text
 	`, bucketID, key, hash, userID).Scan(&shareID); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not create share link"})
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not create share link"})
 		return
 	}
@@ -109,12 +126,23 @@ func (h *Handler) sharedDownload(w http.ResponseWriter, r *http.Request) {
 	hash := hex.EncodeToString(digest[:])
 	var bucketID pgtype.UUID
 	var key string
+	var accessMode string
+	var allowedOrigins []string
 	err := h.db.QueryRow(r.Context(), `
-		SELECT bucket_id, object_key FROM object_shares
-		WHERE token_hash = $1 AND revoked_at IS NULL
-	`, hash).Scan(&bucketID, &key)
+		SELECT s.bucket_id, s.object_key, b.access_mode, b.allowed_origins
+		FROM object_shares s JOIN buckets b ON b.id = s.bucket_id
+		WHERE s.token_hash = $1 AND s.revoked_at IS NULL
+	`, hash).Scan(&bucketID, &key, &accessMode, &allowedOrigins)
 	if err == pgx.ErrNoRows {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "share link not found"})
+		return
+	}
+	if accessMode == "private" {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "share link not found"})
+		return
+	}
+	if !accesspolicy.SetCORSHeaders(w, r, allowedOrigins, len(allowedOrigins) == 0) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "origin is not allowed for this bucket"})
 		return
 	}
 	if err != nil {

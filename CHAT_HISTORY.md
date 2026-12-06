@@ -305,3 +305,5 @@ The user reported a `NodeCard` crash because `replica_count` was missing in the 
 The user reported Docker could not bind `127.0.0.1:8080`. No process was listening on 8080 and Windows did not report it as excluded. Changed the default published API host port to `8081` while keeping the container port at `8080`; updated `.env.example`, READMEs, and operations/performance command examples. Vite now loads `API_PORT` from the repository-root `.env` so the development proxy follows the Compose port.
 
 - A local bind probe passed on `127.0.0.1:8081`, `docker compose config --quiet` passed (Docker emitted a warning about inaccessible user config), and `npm.cmd run build` passed.
+
+After the user reported the bind error persisted, found Docker Desktop process `com.docker.backend` listening on `127.0.0.1:8081`. Moved the default host port to `18080`; a local bind probe succeeded there. Updated Compose, `.env.example`, Vite proxy fallback, and active setup/operations/performance docs. Keep the API container's internal port at `8080`.

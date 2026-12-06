@@ -14,7 +14,14 @@ export interface Bucket {
   id: string
   name: string
   quota_bytes: number | null
+  access_mode: 'private' | 'public' | 'protected'
+  allowed_origins: string[]
   created_at: string
+}
+
+export interface BucketAccessToken {
+  token: string
+  expires_at: string
 }
 
 export interface StoredObject {

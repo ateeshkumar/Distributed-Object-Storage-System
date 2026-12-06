@@ -2,9 +2,9 @@ import type { Bucket } from '../../types/api'
 import { Icon } from '../ui/Icon'
 import { formatBytes, formatDate } from '../../utils/format'
 
-export function BucketRow({ bucket, onDelete, onOpen }: { bucket: Bucket; onDelete: () => void; onOpen: () => void }) {
+export function BucketRow({ bucket, onDelete, onOpen, onAccess }: { bucket: Bucket; onDelete: () => void; onOpen: () => void; onAccess: () => void }) {
   return (
-    <div className="grid gap-3 px-4 py-4 transition hover:bg-[#fbfdfb] sm:px-6 md:grid-cols-[minmax(240px,1.6fr)_minmax(130px,0.8fr)_minmax(145px,0.9fr)_minmax(130px,0.8fr)_52px] md:items-center md:gap-4">
+    <div className="grid gap-3 px-4 py-4 transition hover:bg-[#fbfdfb] sm:px-6 md:grid-cols-[minmax(240px,1.6fr)_minmax(130px,0.8fr)_minmax(145px,0.9fr)_minmax(130px,0.8fr)_84px] md:items-center md:gap-4">
       <button type="button" onClick={onOpen} className="group flex min-w-0 items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#167b62]">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eaf4ed] text-[#37866b]">
           <Icon name="folder" className="size-[18px]" />
@@ -15,7 +15,7 @@ export function BucketRow({ bucket, onDelete, onOpen }: { bucket: Bucket; onDele
             <Icon name="arrow-right" className="size-3.5 shrink-0 text-[#a1b0a7]" />
           </span>
           <span className="mt-1 block text-[11px] text-[#9aa69f] md:hidden">Created {formatDate(bucket.created_at)}</span>
-          <span className="mt-1 hidden text-[11px] text-[#92a096] md:block">Open objects</span>
+          <span className="mt-1 hidden text-[11px] text-[#92a096] md:block">Open objects · {bucket.access_mode}</span>
         </span>
       </button>
       <div className="flex items-center justify-between text-xs text-[#67786f] md:block">
@@ -27,15 +27,26 @@ export function BucketRow({ bucket, onDelete, onOpen }: { bucket: Bucket; onDele
         <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#a1aca6] md:hidden">ID</span>
         <code className="rounded-md bg-[#f3f6f3] px-2 py-1 font-mono text-[11px] text-[#718078]">{bucket.id.slice(0, 8)}â€¦</code>
       </div>
-      <button
-        type="button"
-        onClick={onDelete}
-        aria-label={`Delete ${bucket.name}`}
-        title="Delete bucket"
-        className="ml-auto flex size-9 items-center justify-center rounded-lg text-[#a0aaa4] transition hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-2 focus-visible:outline-rose-500 md:ml-0"
-      >
-        <Icon name="trash" className="size-[17px]" />
-      </button>
+      <div className="ml-auto flex items-center gap-1 md:ml-0">
+        <button
+          type="button"
+          onClick={onAccess}
+          aria-label={`Configure ${bucket.name} access`}
+          title={`Configure access (${bucket.access_mode})`}
+          className="flex size-9 items-center justify-center rounded-lg text-[#73887b] transition hover:bg-[#eef5ef] hover:text-[#167b62] focus-visible:outline-2 focus-visible:outline-[#167b62]"
+        >
+          <Icon name="shield" className="size-[17px]" />
+        </button>
+        <button
+          type="button"
+          onClick={onDelete}
+          aria-label={`Delete ${bucket.name}`}
+          title="Delete bucket"
+          className="flex size-9 items-center justify-center rounded-lg text-[#a0aaa4] transition hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-2 focus-visible:outline-rose-500"
+        >
+          <Icon name="trash" className="size-[17px]" />
+        </button>
+      </div>
     </div>
   )
 }

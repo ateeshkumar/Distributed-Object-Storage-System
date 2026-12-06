@@ -1,4 +1,4 @@
-import type { AuthSession, Bucket, MonitoringHealth, MultipartCompletionPart, MultipartUploadStart, MultipartUploadStatus, ObjectPage, ObjectShareCreated, ObjectVersionPage, Passkey, StorageNodesResponse, StoredObject, UploadedPart } from '../types/api'
+import type { AuthSession, Bucket, BucketAccessToken, MonitoringHealth, MultipartCompletionPart, MultipartUploadStart, MultipartUploadStatus, ObjectPage, ObjectShareCreated, ObjectVersionPage, Passkey, StorageNodesResponse, StoredObject, UploadedPart } from '../types/api'
 import type { PasskeyCreationOptionsJSON, PasskeyRequestOptionsJSON, SerializedPasskeyCredential } from '../features/auth/webauthn'
 
 export class ApiError extends Error {
@@ -131,6 +131,22 @@ export function createBucket(
     token,
     body: JSON.stringify(input),
   })
+}
+
+export function updateBucketAccess(token: string, bucketID: string, input: { access_mode: Bucket['access_mode']; allowed_origins: string[] }) {
+  return request<Bucket>(`/api/v1/buckets/${encodeURIComponent(bucketID)}/access`, {
+    method: 'PUT',
+    token,
+    body: JSON.stringify(input),
+  })
+}
+
+export function createBucketAccessToken(token: string, bucketID: string) {
+  return request<BucketAccessToken>(`/api/v1/buckets/${encodeURIComponent(bucketID)}/access-tokens`, { method: 'POST', token })
+}
+
+export function revokeBucketAccessTokens(token: string, bucketID: string) {
+  return request<{ revoked: number }>(`/api/v1/buckets/${encodeURIComponent(bucketID)}/access-tokens`, { method: 'DELETE', token })
 }
 
 export function deleteBucket(token: string, id: string) {

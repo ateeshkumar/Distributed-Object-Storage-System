@@ -1,6 +1,10 @@
 package bucket
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -9,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"Backend/internal/accesspolicy"
 	"Backend/internal/auth"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -31,16 +36,26 @@ type createRequest struct {
 }
 
 type bucketResponse struct {
-	ID         string    `json:"id"`
-	Name       string    `json:"name"`
-	QuotaBytes *int64    `json:"quota_bytes"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID             string    `json:"id"`
+	Name           string    `json:"name"`
+	QuotaBytes     *int64    `json:"quota_bytes"`
+	AccessMode     string    `json:"access_mode"`
+	AllowedOrigins []string  `json:"allowed_origins"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+type accessPolicyRequest struct {
+	AccessMode     string   `json:"access_mode"`
+	AllowedOrigins []string `json:"allowed_origins"`
 }
 
 func RegisterRoutes(router chi.Router, db *pgxpool.Pool) {
 	handler := &Handler{db: db}
 	router.Get("/api/v1/buckets", handler.list)
 	router.Post("/api/v1/buckets", handler.create)
+	router.Put("/api/v1/buckets/{id}/access", handler.updateAccess)
+	router.Post("/api/v1/buckets/{id}/access-tokens", handler.createAccessToken)
+	router.Delete("/api/v1/buckets/{id}/access-tokens", handler.revokeAccessTokens)
 	router.Delete("/api/v1/buckets/{id}", handler.delete)
 }
 
@@ -74,7 +89,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		INSERT INTO buckets (user_id, name, quota_bytes)
 		VALUES ($1, $2, $3)
 		ON CONFLICT (user_id, name) DO NOTHING
-		RETURNING id::text, name, quota_bytes, created_at
+		RETURNING id::text, name, quota_bytes, access_mode, allowed_origins, created_at
 	`, userID, request.Name, quota))
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "a bucket with that name already exists"})
@@ -96,7 +111,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := h.db.Query(r.Context(), `
-		SELECT id::text, name, quota_bytes, created_at
+		SELECT id::text, name, quota_bytes, access_mode, allowed_origins, created_at
 		FROM buckets
 		WHERE user_id = $1
 		ORDER BY created_at DESC, name ASC
@@ -122,6 +137,161 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"buckets": buckets})
+}
+
+func (h *Handler) updateAccess(w http.ResponseWriter, r *http.Request) {
+	userID, ok := authenticatedUserID(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return
+	}
+	bucketID, ok := parseUUID(chi.URLParam(r, "id"))
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid bucket id"})
+		return
+	}
+	var request accessPolicyRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid access policy request"})
+		return
+	}
+	if request.AccessMode != "private" && request.AccessMode != "public" && request.AccessMode != "protected" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "access_mode must be private, public, or protected"})
+		return
+	}
+	origins, err := accesspolicy.NormalizeOrigins(request.AllowedOrigins)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	tx, err := h.db.Begin(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not update bucket access"})
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var oldMode string
+	err = tx.QueryRow(r.Context(), "SELECT access_mode FROM buckets WHERE id = $1 AND user_id = $2 FOR UPDATE", bucketID, userID).Scan(&oldMode)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "bucket not found"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not update bucket access"})
+		return
+	}
+	updated, err := scanBucket(tx.QueryRow(r.Context(), `
+		UPDATE buckets SET access_mode = $3, allowed_origins = $4
+		WHERE id = $1 AND user_id = $2
+		RETURNING id::text, name, quota_bytes, access_mode, allowed_origins, created_at
+	`, bucketID, userID, request.AccessMode, origins))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not update bucket access"})
+		return
+	}
+	if oldMode != request.AccessMode {
+		if _, err := tx.Exec(r.Context(), "UPDATE bucket_access_tokens SET revoked_at = NOW() WHERE bucket_id = $1 AND revoked_at IS NULL", bucketID); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not rotate bucket access tokens"})
+			return
+		}
+	}
+	if request.AccessMode == "private" {
+		if _, err := tx.Exec(r.Context(), "UPDATE object_shares SET revoked_at = NOW() WHERE bucket_id = $1 AND revoked_at IS NULL", bucketID); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not revoke public share links"})
+			return
+		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not update bucket access"})
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (h *Handler) createAccessToken(w http.ResponseWriter, r *http.Request) {
+	userID, ok := authenticatedUserID(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return
+	}
+	bucketID, ok := parseUUID(chi.URLParam(r, "id"))
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid bucket id"})
+		return
+	}
+	tx, err := h.db.Begin(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not create bucket access token"})
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var accessMode string
+	err = tx.QueryRow(r.Context(), "SELECT access_mode FROM buckets WHERE id = $1 AND user_id = $2 FOR SHARE", bucketID, userID).Scan(&accessMode)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "bucket not found"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not create bucket access token"})
+		return
+	}
+	if accessMode != "protected" {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "set the bucket access mode to protected before creating a token"})
+		return
+	}
+
+	bytes := make([]byte, 32)
+	if _, err := rand.Read(bytes); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not create bucket access token"})
+		return
+	}
+	token := base64.RawURLEncoding.EncodeToString(bytes)
+	digest := sha256.Sum256([]byte(token))
+	tokenHash := hex.EncodeToString(digest[:])
+	var expiresAt time.Time
+	err = tx.QueryRow(r.Context(), `
+		INSERT INTO bucket_access_tokens (bucket_id, token_hash, created_by, expires_at)
+		VALUES ($1, $2, $3, NOW() + INTERVAL '30 days')
+		RETURNING expires_at
+	`, bucketID, tokenHash, userID).Scan(&expiresAt)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not create bucket access token"})
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not create bucket access token"})
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"token": token, "expires_at": expiresAt})
+}
+
+func (h *Handler) revokeAccessTokens(w http.ResponseWriter, r *http.Request) {
+	userID, ok := authenticatedUserID(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return
+	}
+	bucketID, ok := parseUUID(chi.URLParam(r, "id"))
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid bucket id"})
+		return
+	}
+	var owned bool
+	if err := h.db.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM buckets WHERE id = $1 AND user_id = $2)", bucketID, userID).Scan(&owned); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not revoke bucket access tokens"})
+		return
+	}
+	if !owned {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "bucket not found"})
+		return
+	}
+	tag, err := h.db.Exec(r.Context(), "UPDATE bucket_access_tokens SET revoked_at = NOW() WHERE bucket_id = $1 AND revoked_at IS NULL", bucketID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not revoke bucket access tokens"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"revoked": tag.RowsAffected()})
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
@@ -204,7 +374,7 @@ func validBucketName(name string) bool {
 func scanBucket(row interface{ Scan(...any) error }) (bucketResponse, error) {
 	var item bucketResponse
 	var quota pgtype.Int8
-	if err := row.Scan(&item.ID, &item.Name, &quota, &item.CreatedAt); err != nil {
+	if err := row.Scan(&item.ID, &item.Name, &quota, &item.AccessMode, &item.AllowedOrigins, &item.CreatedAt); err != nil {
 		return bucketResponse{}, err
 	}
 	if quota.Valid {

@@ -62,6 +62,9 @@ Authenticated user routes require `Authorization: Bearer <access_token>`.
 | `POST` | `/api/v1/auth/passkeys/register/{challengeID}` | Complete passkey enrollment |
 | `DELETE` | `/api/v1/auth/passkeys/{credentialID}` | Remove an owned passkey |
 | `GET`, `POST`, `DELETE` | `/api/v1/buckets` and `/api/v1/buckets/{id}` | Owner-scoped bucket operations |
+| `PUT` | `/api/v1/buckets/{id}/access` | Set bucket mode and allowed browser origins |
+| `POST` | `/api/v1/buckets/{id}/access-tokens` | Issue a 30-day protected-mode read token |
+| `DELETE` | `/api/v1/buckets/{id}/access-tokens` | Revoke all protected-mode read tokens |
 | `POST` | `/api/v1/buckets/{bucketID}/objects?key={key}` | Stream an object and publish a new version |
 | `GET` | `/api/v1/buckets/{bucketID}/objects` | List latest objects with prefix and offset pagination |
 | `GET` | `/api/v1/buckets/{bucketID}/objects/versions?key={key}` | List available versions for an object key |
@@ -70,6 +73,7 @@ Authenticated user routes require `Authorization: Bearer <access_token>`.
 | `POST` | `/api/v1/objects/{id}/shares` | Create a public read link for the object's key |
 | `DELETE` | `/api/v1/objects/{id}/shares` | Revoke all public links for the object's key |
 | `DELETE` | `/api/v1/objects/{id}` | Delete an owned version; restore the previous latest version when applicable |
+| `GET` | `/api/v1/access/buckets/{bucketID}/objects?key={key}&v=1` | Public/protected listing or versioned read; protected mode requires `X-Bucket-Token` |
 | `POST` | `/api/v1/uploads` | Begin a 24-hour multipart upload |
 | `PUT` | `/api/v1/uploads/{id}/parts/{partNumber}` | Upload or retry a part |
 | `GET` | `/api/v1/uploads/{id}` | Read session state and uploaded part checksums |
@@ -81,6 +85,8 @@ Authenticated user routes require `Authorization: Bearer <access_token>`.
 | `GET` | `/metrics` | Prometheus text metrics |
 
 Public share URLs use `GET /api/v1/shared/{token}?v={version}` and do not require authentication. Omit `v` to read the latest version; a positive `v` selects that available version. A share token grants read access to all available versions of its exact bucket/key until the owner revokes links for that key. Treat the URL like a credential and serve it only over HTTPS outside local development.
+
+Buckets default to `private`. `public` enables anonymous listing and reads; `protected` requires a random, hashed-at-rest `X-Bucket-Token` that expires after 30 days. Both modes can use an exact-origin allowlist for browser requests. An empty allowlist allows any browser origin. CORS is not an authentication mechanism: public data can still be read by direct HTTP clients, and protected mode always requires its token. Changing access mode revokes existing bucket tokens; saving `private` also revokes object share links.
 
 Direct object upload uses the request body for bytes and a URL-encoded `key` query value. Multipart part writes are replaceable by part number, so clients can retry a part after a lost response. Session status returns uploaded part sizes and checksums for resume decisions. Completion accepts an optional ordered `parts` list with each part number and expected SHA-256 checksum; the backend calculates the final object checksum from the stored part stream and makes completion idempotent. Uploads expire after 24 hours. The maintenance worker checks sessions every 15 seconds, removes expired or aborted session rows after 24 hours, and storage garbage collection later removes unreferenced part chunks.
 

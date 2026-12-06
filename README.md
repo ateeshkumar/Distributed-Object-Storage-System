@@ -97,9 +97,14 @@ All bucket endpoints require `Authorization: Bearer <access_token>`. The API sco
 | --- | --- | --- |
 | `GET` | `/api/v1/buckets` | List only the current user's buckets |
 | `POST` | `/api/v1/buckets` | Create a bucket; accepts `name` and optional `quota_bytes` |
+| `PUT` | `/api/v1/buckets/{id}/access` | Set `private`, `public`, or `protected` mode and exact allowed origins |
+| `POST` | `/api/v1/buckets/{id}/access-tokens` | Create a 30-day protected-mode read token; shown once |
+| `DELETE` | `/api/v1/buckets/{id}/access-tokens` | Revoke all protected-mode read tokens |
 | `DELETE` | `/api/v1/buckets/{id}` | Delete an owned empty bucket |
 
 Bucket names must be 3–63 lowercase letters, numbers, dots, or hyphens; they must start and end with a letter or number. A duplicate name for the same user returns `409`, as does deleting a non-empty bucket.
+
+Buckets default to `private`. **Public** allows anonymous listing and reads; **protected** requires `X-Bucket-Token` and can additionally restrict browser origins. Configure origins as exact values such as `https://app.example.com` (one per line, with scheme and optional port). The public read route is `GET /api/v1/access/buckets/{bucketID}/objects`: omit `key` to list, or set `key` and optional `v=1` to stream a version. CORS only affects browser JavaScript; it is not authentication. Private mode blocks public bucket routes and revokes outstanding bucket tokens and object share links.
 
 ### Object endpoints
 
@@ -112,6 +117,7 @@ Owner object routes require a bearer token and enforce bucket ownership. Direct 
 | `GET` | `/api/v1/buckets/{bucketID}/objects/versions?key={key}` | List versions of one object key |
 | `GET` | `/api/v1/objects/{id}` | Read object metadata |
 | `GET` | `/api/v1/objects/{id}/download` | Stream object bytes; supports one HTTP `Range` |
+| `GET` | `/api/v1/access/buckets/{bucketID}/objects?key={key}&v=1` | Public or token-protected read; omit `key` to list latest objects |
 | `POST` | `/api/v1/objects/{id}/shares` | Create a public read link for the object's key |
 | `DELETE` | `/api/v1/objects/{id}/shares` | Revoke all public links for the object's key |
 | `GET` | `/api/v1/shared/{token}?v=1` | Publicly stream the selected object version; omit `v` for latest |
