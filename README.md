@@ -11,6 +11,7 @@ ObjectStore is a learning project for building an S3-inspired distributed object
 ├── Backend/       Go API, PostgreSQL metadata, migrations, and storage services
 ├── Frontend/      React + TypeScript + Vite console styled with Tailwind CSS
 ├── docker-compose.yml  Full local stack (API, PostgreSQL, three storage nodes)
+├── docs/               Deployment, backup, and performance runbooks
 ├── CHAT_HISTORY.md     Portable conversation and implementation handoff
 └── Distributed_Object_Storage_Project_Roadmap.docx
 ```
@@ -34,7 +35,7 @@ docker compose ps
 
 Compose builds both Go executables, starts PostgreSQL, waits for database readiness, starts the API, then starts three storage nodes. The API applies embedded migrations at startup. After the containers become healthy, the API is at `http://localhost:8080`; the frontend development server can use it through the `/api` Vite proxy. For the single-node object-storage mode, see [Backend/README.md](Backend/README.md) for the `REPLICATION_FACTOR=1` Compose command.
 
-The default database password and signing tokens are for local development only. To override them, copy `.env.example` to `.env` and change the values before starting. PostgreSQL is published only on `127.0.0.1:5433` by default; set `POSTGRES_PORT` in `.env` if that host port is also occupied. The API connects to PostgreSQL over the Compose network on port `5432`, and storage-node ports are internal to that network. Passkeys default to the local Vite origin `http://localhost:5173` with relying-party ID `localhost`; set `WEBAUTHN_ORIGIN` and `WEBAUTHN_RP_ID` to your deployed HTTPS frontend origin and host when deploying.
+The default database password and signing tokens are for local development only. To override them, copy `.env.example` to `.env` and change the values before starting. PostgreSQL is published only on `127.0.0.1:5433` and the API only on `127.0.0.1:8080` by default; change `POSTGRES_PORT` or `API_PORT` if those host ports are occupied. The API connects to PostgreSQL over the Compose network on port `5432`, and storage-node ports are internal to that network. Passkeys default to the local Vite origin `http://localhost:5173` with relying-party ID `localhost`; set `WEBAUTHN_ORIGIN` and `WEBAUTHN_RP_ID` to your deployed HTTPS frontend origin and host when deploying. See [docs/OPERATIONS.md](docs/OPERATIONS.md) for deployment and backup guidance.
 
 Stop the containers while keeping persistent data with `docker compose down`. `docker compose down -v` also removes the PostgreSQL and storage-node data volumes.
 
@@ -123,6 +124,8 @@ $object = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/buck
 Invoke-WebRequest -Method Get -Uri "http://localhost:8080/api/v1/objects/$($object.id)/download" -Headers $headers -OutFile "./download.bin"
 ```
 
+Object version identity is the exact bucket and object key. Each successful upload to the same key creates the next version, even if the bytes are identical; a different key starts a separate version sequence. The Explorer shows the current version, reports the version number after upload, and provides **History** to list and download older versions.
+
 ### Multipart upload endpoints
 
 | Method | Path | Description |
@@ -151,8 +154,9 @@ Vite prints the local development URL in the terminal. The dev server proxies `/
 
 1. Add API keys and bucket-level access policies.
 2. Add Prometheus/Grafana dashboards.
-3. Run load and failure testing and document benchmarks.
+3. Run the documented load/failure procedure and record measured benchmarks.
 
 See `Distributed_Object_Storage_Project_Roadmap.docx` for the full project blueprint and acceptance checklist.
+See [docs/PERFORMANCE.md](docs/PERFORMANCE.md) for reproducible throughput and range-download measurements. No benchmark numbers are claimed until the procedure is run on a recorded host and topology.
 
 

@@ -80,6 +80,8 @@ Authenticated user routes require `Authorization: Bearer <access_token>`.
 
 Direct object upload uses the request body for bytes and a URL-encoded `key` query value. Multipart part writes are replaceable by part number, so clients can retry a part after a lost response. Session status returns uploaded part sizes and checksums for resume decisions. Completion accepts an optional ordered `parts` list with each part number and expected SHA-256 checksum; the backend calculates the final object checksum from the stored part stream and makes completion idempotent. Uploads expire after 24 hours. The maintenance worker checks sessions every 15 seconds, removes expired or aborted session rows after 24 hours, and storage garbage collection later removes unreferenced part chunks.
 
+Every successful direct or multipart upload to the same bucket and exact object key creates the next object version, including an upload with unchanged bytes. Listing returns the current version; `GET /api/v1/buckets/{bucketID}/objects/versions?key={key}` returns available versions newest first. Each version can be downloaded using its object ID.
+
 Storage nodes register or refresh their records through an internal-token-authenticated heartbeat every 10 seconds. The API reports a node as offline after 30 seconds without a heartbeat and returns its configured capacity, reported disk usage, available and failed replica counts, and available replicas due for checksum verification. Chunk placement selects distinct healthy nodes that report enough free capacity, preferring nodes with more free space and using a stable per-chunk tie-break; background repair restores the configured replica count when capacity permits. The maintenance loop runs every 15 seconds and schedules checksum verification at least every 24 hours for active replicas.
 
 ## Storage and recovery behavior
@@ -91,3 +93,5 @@ Storage nodes register or refresh their records through an internal-token-authen
 - PostgreSQL migrations are embedded in the API and checksummed. Do not edit an already-applied migration; add a new numbered SQL migration instead. Keep each migration file to one SQL statement.
 
 The Compose stack is for local development and demos. Use TLS, strong external secrets, backups, capacity monitoring, and a separately managed migration/deployment process before exposing a production service.
+
+See [docs/OPERATIONS.md](../docs/OPERATIONS.md) for deployment, health, metrics, backup, and upgrade procedures, and [docs/PERFORMANCE.md](../docs/PERFORMANCE.md) for range, upload, and throughput measurement guidance.

@@ -35,6 +35,13 @@ export interface ObjectPage {
   has_more: boolean
 }
 
+export interface ObjectVersionPage {
+  versions: StoredObject[]
+  limit: number
+  offset: number
+  has_more: boolean
+}
+
 export interface UploadedPart {
   part_number: number
   size_bytes: number

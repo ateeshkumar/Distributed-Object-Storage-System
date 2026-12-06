@@ -1,4 +1,4 @@
-import type { AuthSession, Bucket, MonitoringHealth, MultipartCompletionPart, MultipartUploadStart, MultipartUploadStatus, ObjectPage, Passkey, StorageNodesResponse, StoredObject, UploadedPart } from '../types/api'
+import type { AuthSession, Bucket, MonitoringHealth, MultipartCompletionPart, MultipartUploadStart, MultipartUploadStatus, ObjectPage, ObjectVersionPage, Passkey, StorageNodesResponse, StoredObject, UploadedPart } from '../types/api'
 import type { PasskeyCreationOptionsJSON, PasskeyRequestOptionsJSON, SerializedPasskeyCredential } from '../features/auth/webauthn'
 
 export class ApiError extends Error {
@@ -144,6 +144,11 @@ export function getObjects(token: string, bucketID: string, options: { limit: nu
   const query = new URLSearchParams({ limit: String(options.limit), offset: String(options.offset) })
   if (options.prefix) query.set('prefix', options.prefix)
   return request<ObjectPage>(`/api/v1/buckets/${encodeURIComponent(bucketID)}/objects?${query}`, { token })
+}
+
+export function getObjectVersions(token: string, bucketID: string, key: string, options: { limit: number; offset: number }) {
+  const query = new URLSearchParams({ key, limit: String(options.limit), offset: String(options.offset) })
+  return request<ObjectVersionPage>(`/api/v1/buckets/${encodeURIComponent(bucketID)}/objects/versions?${query}`, { token })
 }
 
 export function getObjectMetadata(token: string, objectID: string) {

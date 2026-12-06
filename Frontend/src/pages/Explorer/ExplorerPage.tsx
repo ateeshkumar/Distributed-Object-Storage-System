@@ -5,7 +5,7 @@ import { FolderUploadDialog } from '../../features/objects/FolderUploadDialog'
 import { MultipartUploadDialog } from '../../features/multipart/MultipartUploadDialog'
 import { multipartStorageKey, readMultipartSessions, removeMultipartSession, upsertMultipartSession, writeMultipartSessions, type SavedMultipartUpload } from '../../features/multipart/sessions'
 import { ChecksumValue } from '../../features/objects/ChecksumValue'
-import { abortMultipartUpload, ApiError, deleteObject, downloadObject, getObjectMetadata, getObjects, uploadObject } from '../../services/api'
+import { abortMultipartUpload, ApiError, deleteObject, downloadObject, getObjectMetadata, getObjects, getObjectVersions, uploadObject } from '../../services/api'
 import type { AuthSession, Bucket, ObjectPage, StoredObject } from '../../types/api'
 import { errorMessage, expireSessionIfNeeded, formatBytes, formatDate } from '../../utils/format'
 
@@ -32,6 +32,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
   const [showUpload, setShowUpload] = useState(false)
   const [showFolderUpload, setShowFolderUpload] = useState(false)
   const [selectedObject, setSelectedObject] = useState<StoredObject | null>(null)
+  const [versionsObject, setVersionsObject] = useState<StoredObject | null>(null)
   const [objectToDelete, setObjectToDelete] = useState<StoredObject | null>(null)
   const [deleteError, setDeleteError] = useState('')
   const [deletingID, setDeletingID] = useState<string | null>(null)
@@ -126,7 +127,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
     setPrefixInput('')
     setOffset(0)
     setRefreshID((value) => value + 1)
-    setNotice({ tone: 'success', message: `Uploaded “${created.key}”. SHA-256: ${created.checksum_sha256}` })
+    setNotice({ tone: 'success', message: `Uploaded “${created.key}” as version ${created.version}. SHA-256: ${created.checksum_sha256}` })
   }
 
   function handleFolderUploadFinished(uploadedCount: number) {
@@ -362,6 +363,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
                       downloading={downloadProgress?.objectID === object.id}
                       deleting={deletingID === object.id}
                       onMetadata={() => setSelectedObject(object)}
+                      onVersions={() => setVersionsObject(object)}
                       onDownload={() => void handleDownload(object)}
                       onDelete={() => { setDeleteError(''); setObjectToDelete(object) }}
                     />
@@ -401,6 +403,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
       {showUpload && <MultipartUploadDialog key={resumeUpload?.upload_id ?? 'new'} token={session.access_token} bucket={bucket} existingSession={resumeUpload} onDirectUpload={handleDirectUpload} onSession={saveMultipartSession} onAbortSession={handleAbortMultipart} onComplete={handleUploadComplete} onFailure={handleRequestError} onClose={() => { setShowUpload(false); setResumeUpload(undefined) }} />}
       {showFolderUpload && <FolderUploadDialog token={session.access_token} bucket={bucket} savedSessions={multipartSessions} onDirectUpload={handleDirectUpload} onSession={saveMultipartSession} onMultipartComplete={forgetMultipartSession} onFailure={handleRequestError} onFinished={handleFolderUploadFinished} onClose={handleFolderUploadClosed} />}
       {selectedObject && <MetadataDialog token={session.access_token} object={selectedObject} onClose={() => setSelectedObject(null)} onUnauthorized={onSignOut} />}
+      {versionsObject && <VersionHistoryDialog key={versionsObject.id} token={session.access_token} bucketID={bucket.id} object={versionsObject} onClose={() => setVersionsObject(null)} onUnauthorized={onSignOut} />}
       {objectToDelete && <DeleteObjectDialog object={objectToDelete} isDeleting={deletingID === objectToDelete.id} error={deleteError} onClose={() => setObjectToDelete(null)} onDelete={() => void handleDelete()} />}
     </div>
   )
@@ -411,6 +414,7 @@ function ObjectRow({
   downloading,
   deleting,
   onMetadata,
+  onVersions,
   onDownload,
   onDelete,
 }: {
@@ -418,6 +422,7 @@ function ObjectRow({
   downloading: boolean
   deleting: boolean
   onMetadata: () => void
+  onVersions: () => void
   onDownload: () => void
   onDelete: () => void
 }) {
@@ -427,7 +432,10 @@ function ObjectRow({
         <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#eef5ef] text-[#48856d]"><Icon name="file" className="size-4" /></span>
         <div className="min-w-0">
           <button type="button" onClick={onMetadata} className="max-w-full break-all text-left text-sm font-semibold text-[#2b4035] hover:text-[#167b62]">{object.key}</button>
-          <p className="mt-1 text-[11px] text-[#9aa69f]">Updated {formatDateTime(object.updated_at)} · version {object.version}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#9aa69f]">
+            <span>Updated {formatDateTime(object.updated_at)} · version {object.version}</span>
+            <button type="button" onClick={onVersions} className="font-semibold text-[#39836a] hover:text-[#167b62]">History</button>
+          </div>
           <p className="mt-1 break-all font-mono text-[10px] text-[#98a49d] lg:hidden">SHA-256 {object.checksum_sha256 || 'Unavailable'}</p>
         </div>
       </div>
@@ -468,6 +476,110 @@ function ObjectLoading() {
         </div>
       ))}
     </div>
+  )
+}
+
+function VersionHistoryDialog({ token, bucketID, object, onClose, onUnauthorized }: { token: string; bucketID: string; object: StoredObject; onClose: () => void; onUnauthorized: () => void }) {
+  const [versions, setVersions] = useState<StoredObject[]>([])
+  const [offset, setOffset] = useState(0)
+  const [hasMore, setHasMore] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [error, setError] = useState('')
+  const [downloadError, setDownloadError] = useState('')
+  const [downloadingID, setDownloadingID] = useState<string | null>(null)
+  const limit = 50
+
+  useEffect(() => {
+    let active = true
+    getObjectVersions(token, bucketID, object.key, { limit, offset: 0 })
+      .then((result) => {
+        if (!active) return
+        setVersions(result.versions)
+        setOffset(result.offset + result.versions.length)
+        setHasMore(result.has_more)
+      })
+      .catch((requestError: unknown) => {
+        if (!active) return
+        if (requestError instanceof ApiError && requestError.status === 401) onUnauthorized()
+        else setError(errorMessage(requestError))
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [token, bucketID, object.key, onUnauthorized])
+
+  async function loadMore() {
+    setLoadingMore(true)
+    setError('')
+    try {
+      const result = await getObjectVersions(token, bucketID, object.key, { limit, offset })
+      setVersions((current) => [...current, ...result.versions])
+      setOffset(result.offset + result.versions.length)
+      setHasMore(result.has_more)
+    } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 401) onUnauthorized()
+      else setError(errorMessage(requestError))
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  async function downloadVersion(version: StoredObject) {
+    setDownloadingID(version.id)
+    setDownloadError('')
+    try {
+      const filename = version.key.split('/').filter(Boolean).at(-1) || version.key || 'object-download'
+      await downloadObject(token, version.id, filename, () => {})
+    } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 401) onUnauthorized()
+      else setDownloadError(errorMessage(requestError))
+    } finally {
+      setDownloadingID(null)
+    }
+  }
+
+  return (
+    <DialogFrame onClose={onClose} labelledBy="object-version-history-title">
+      <div className="mb-5 flex size-11 items-center justify-center rounded-xl bg-[#e7f3ec] text-[#167b62]"><Icon name="file" className="size-5" /></div>
+      <h2 id="object-version-history-title" className="break-all text-xl font-semibold tracking-[-0.03em] text-[#19372b]">Version history</h2>
+      <p className="mt-1 break-all text-sm text-[#7d8c84]">{object.key}</p>
+      <p className="mt-3 rounded-lg bg-[#f3f8f4] px-3 py-2 text-xs leading-5 text-[#60766a]">Uploading this key again creates the next version, including when the file contents are unchanged. Older versions remain available here.</p>
+
+      {loading ? <div className="mt-5 h-40 animate-pulse rounded-xl bg-[#f1f5f2]" /> : error && versions.length === 0 ? (
+        <p role="alert" className="mt-5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>
+      ) : (
+        <>
+          <ul className="mt-5 max-h-[45vh] divide-y divide-[#edf1ee] overflow-y-auto rounded-xl border border-[#e6ece7]">
+            {versions.map((version) => {
+              const current = version.id === object.id
+              return (
+                <li key={version.id} className="flex items-center gap-3 px-3 py-3.5 sm:px-4">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#eef5ef] text-[11px] font-bold text-[#48856d]">v{version.version}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xs font-semibold text-[#40574a]">Version {version.version}</p>
+                      {current && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-700">Current</span>}
+                    </div>
+                    <p className="mt-1 text-[10px] text-[#8a9891]">{formatDateTime(version.created_at)} · {formatBytes(version.size_bytes)}</p>
+                  </div>
+                  <button type="button" onClick={() => void downloadVersion(version)} disabled={downloadingID === version.id} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62] disabled:opacity-50" title={`Download version ${version.version}`} aria-label={`Download version ${version.version}`}>
+                    <Icon name="download" className={`size-4 ${downloadingID === version.id ? 'animate-bounce' : ''}`} />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          {error && <p role="alert" className="mt-3 text-xs text-rose-700">{error}</p>}
+          {downloadError && <p role="alert" className="mt-3 text-xs text-rose-700">{downloadError}</p>}
+          {hasMore && <button type="button" onClick={() => void loadMore()} disabled={loadingMore} className="mt-3 h-9 rounded-lg border border-[#dce7df] px-3 text-xs font-semibold text-[#557263] hover:border-[#b8d0c1] disabled:opacity-50">{loadingMore ? 'Loading…' : 'Load older versions'}</button>}
+          {!versions.length && <p className="mt-5 text-sm text-[#8b9992]">No available versions were found.</p>}
+        </>
+      )}
+
+      <div className="mt-5 flex justify-end border-t border-[#edf1ee] pt-4">
+        <button type="button" onClick={onClose} className="h-10 rounded-lg bg-[#f1f5f2] px-4 text-sm font-semibold text-[#536a5d] hover:bg-[#e8efea]">Close</button>
+      </div>
+    </DialogFrame>
   )
 }
 

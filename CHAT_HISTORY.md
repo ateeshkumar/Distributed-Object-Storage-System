@@ -268,3 +268,21 @@ The user asked to add folder uploads in the frontend.
 - Reuses the existing direct upload for smaller files and the multipart transfer/retry/checksum/resume flow for files at least 16 MiB. Saved multipart sessions are matched by bucket, key, filename, size, and modified time when continuing a paused batch.
 - Shows folder size/file count, current path, per-part retry/check state, aggregate progress, pause, continue, and completed-file count. Empty folders have no files to create because the object API stores file objects.
 - Updated root and frontend READMEs. `npm.cmd run build` passed after removing one unused local discovered by TypeScript. No browser folder-picker or live storage upload flow was run.
+## Operations, deployment, and performance documentation (2026-12-06)
+
+The user asked for milestone 8: range downloads, quotas, metrics, deployment, and performance documentation. Audited the existing range, quota, and metrics implementations and documented their exact behavior and limits; added deployment and benchmark runbooks.
+
+- Documented single-range responses (`206`, `Content-Range`) and unsatisfiable ranges (`416`), logical bucket-quota semantics and publication-time enforcement, API metric names/limitations, and Prometheus rate/average-duration queries.
+- Added `docs/OPERATIONS.md` with supported single-host deployment topology, HTTPS proxy requirements, secrets, node and replica requirements, readiness, backups, upgrades, and operational limitations. The current Compose design runs one API instance because maintenance loops do not use distributed leader election.
+- Added `docs/PERFORMANCE.md` with PowerShell/curl examples for direct uploads, full downloads, range reads, multipart runs, measurement methodology, and a blank results table. No performance figures are claimed because no benchmark was run.
+- Bound the published API port to loopback by default using `API_HOST_BIND`, matching the PostgreSQL loopback binding, and linked the guides from the READMEs.
+- `docker compose config --quiet` and `git diff --check` passed. Docker printed a warning that its user config was inaccessible, but Compose validation exited successfully. No load test, live deployment, or data benchmark was run.
+
+## Uploading object versions (2026-12-06)
+
+The user asked that re-uploading the same file create the next version. The backend already did this for every successful direct and multipart upload under the same bucket and exact key, even when the content is unchanged. Made versioning visible and accessible in the Explorer.
+
+- Upload completion now confirms the created version number. Object rows expose a History action and show versions newest first.
+- Added a typed call to the existing owner-scoped versions endpoint. The history dialog shows version, creation time, size, current status, and allows downloading older versions; it supports loading older pages.
+- Documented that bucket plus exact object key defines the version sequence: the same key increments, a different key starts its own sequence. Updated root, backend, frontend READMEs.
+- `npm.cmd run build` passed, and `git diff --check` passed. No database-backed upload/version flow was run.

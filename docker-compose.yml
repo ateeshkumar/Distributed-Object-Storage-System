@@ -66,7 +66,7 @@ services:
       CHUNK_BYTES: ${CHUNK_BYTES:-8388608}
       REPLICATION_FACTOR: ${REPLICATION_FACTOR:-2}
     ports:
-      - "${API_PORT:-8080}:8080"
+      - "${API_HOST_BIND:-127.0.0.1}:${API_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
