@@ -11,7 +11,7 @@ ObjectStore is a learning project for building an S3-inspired distributed object
 ├── Backend/       Go API, PostgreSQL metadata, migrations, and storage services
 ├── Frontend/      React + TypeScript + Vite console styled with Tailwind CSS
 ├── docker-compose.yml  Full local stack (API, PostgreSQL, three storage nodes)
-├── docs/               Deployment, backup, and performance runbooks
+├── docs/               Operations, performance, and external app integration plans
 ├── CHAT_HISTORY.md     Portable conversation and implementation handoff
 └── Distributed_Object_Storage_Project_Roadmap.docx
 ```
@@ -161,7 +161,7 @@ Vite prints the local development URL in the terminal. The dev server proxies `/
 
 ## Planned next milestones
 
-1. Add API keys and bucket-level access policies.
+1. Build scoped app credentials, short-lived signed transfers, and the TypeScript SDK; see [docs/APP_INTEGRATION_ROADMAP.md](docs/APP_INTEGRATION_ROADMAP.md).
 2. Add Prometheus/Grafana dashboards.
 3. Run the documented load/failure procedure and record measured benchmarks.
 
