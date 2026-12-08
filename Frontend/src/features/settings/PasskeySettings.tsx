@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { deletePasskey, finishPasskeyRegistration, getPasskeys, beginPasskeyRegistration } from '../../services/api'
-import type { Passkey } from '../../types/api'
+import { deletePasskey, finishPasskeyRegistration, getPasskeys, beginPasskeyRegistration } from '../../api/client'
+import type { Passkey } from '../../api/types'
 import { errorMessage } from '../../utils/format'
-import { passkeysAvailable, serializePasskeyCredential, toCreationOptions } from './webauthn'
+import { passkeysAvailable, serializePasskeyCredential, toCreationOptions } from '../auth/webauthn'
 import { Icon } from '../../components/ui/Icon'
 
 interface PasskeySettingsProps {

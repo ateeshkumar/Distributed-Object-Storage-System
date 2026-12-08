@@ -1,4 +1,4 @@
-import { ApiError } from '../services/api'
+import { ApiError } from '../api/client'
 
 export type ConnectionState = 'checking' | 'ready' | 'offline'
 

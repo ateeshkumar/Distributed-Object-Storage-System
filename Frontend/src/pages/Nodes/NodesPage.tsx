@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../../components/ui/Icon'
-import { ApiError, getMonitoringHealth, getStorageNodes } from '../../services/api'
-import type { MonitoringHealth, StorageNode } from '../../types/api'
+import { ApiError, getMonitoringHealth, getStorageNodes } from '../../api/client'
+import type { MonitoringHealth, StorageNode } from '../../api/types'
 import { errorMessage, formatBytes } from '../../utils/format'
 
 interface NodesPageProps {

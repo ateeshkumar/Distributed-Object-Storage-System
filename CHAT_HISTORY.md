@@ -339,3 +339,32 @@ The user selected Phase 2: add bucket-scoped, action-limited application credent
 - App credentials authorize only scoped object and multipart routes. The API checks action and bucket/resource scope, limits requests per credential per minute, and enforces a configurable maximum active credential count per bucket. Rate-limit state is process-local and the API contract documents the single-process deployment constraint.
 - Added the Tailwind bucket settings UI to create, reveal/copy once, list, rotate, revoke, and review recent audit events. The server returns the active credential count so the console remains accurate when pagination hides older entries.
 - Updated the API contract, backend/frontend READMEs, roadmap, and root chat history to describe implemented behavior and distinguish server credentials from public/protected reads and share links. No tests or builds were run.
+
+## Short-lived signed transfer URLs (2026-12-06)
+
+The user selected the roadmap phase for method-bound signed transfers for downloads and direct uploads.
+
+- Added owner/app-authorized URL issuance endpoints. App credentials need `objects:read` to issue download URLs and `objects:write` to issue upload URLs; bucket ownership and credential scope are checked.
+- Added HMAC-signed URLs bound to method, owner, bucket, exact key, expiry, and download version. Upload URLs can also bind size, content type, and SHA-256; the server checks the actual body before publishing.
+- Download URLs are reusable for their short lifetime and retain range support. Upload URLs are atomically single-use to prevent replay and duplicate object versions; clients request a fresh URL after a failed attempt. Signed URL tokens are redacted from request logs.
+- Added bucket-origin CORS/preflight handling, nonce cleanup migration/worker, configurable signing key, URL lifetime cap and public API base URL, plus Compose and `.env.example` settings.
+- The frontend console now obtains a signed URL before direct upload/download and sends object bytes without attaching the user session. Multipart uploads remain on their existing authenticated endpoints for the later multipart integration phase.
+- Added visible Explorer controls to generate and copy signed GET/PUT URLs, prefill a download URL from an object row, select a version and expiry, and set optional upload size/content-type/SHA-256 constraints. The dialog explains expiry, single-use upload behavior, and the distinction from persistent share links.
+- Updated the API contract, deployment/README guidance, roadmap, and chat history. `gofmt` and `git diff --check` were run; no tests or builds were run.
+
+## Frontend organization and usability (2026-12-06)
+
+The user asked to make the console easier to use and reorganize components by responsibility.
+
+- Moved the typed API client and domain types to `Frontend/src/api/`.
+- Grouped bucket list and create/delete UI under `features/buckets`, and moved bucket access, application credential, and passkey controls under `features/settings`. Added a shared UI dialog shell.
+- Added desktop sidebar entries for storage health and security settings, kept those actions reachable from the compact mobile header, and made each bucket's access mode visible in the list. Reworded the bucket access dialog introduction to explain its controls.
+- Updated the frontend README source map. `git diff --check` reported no whitespace errors; no build or tests were run.
+
+## Fix API Docker build (2026-12-06)
+
+The user reported that the API image failed during the Go compile step.
+
+- Reproduced the compiler error locally: `net/url.URL` does not provide `Clone`, but signed-transfer request-log redaction called `r.URL.Clone()` in two middleware paths.
+- Copy the URL struct before changing its path so the original request URL remains untouched, and apply the same copy when restoring the route before handler matching.
+- The local API `go build` and `docker compose build api` both completed successfully. Docker Desktop required a temporary `DOCKER_CONFIG` because its default config path was inaccessible to the workspace.

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { ApiError, createAppCredential, getAppCredentialEvents, getAppCredentials, revokeAppCredential, rotateAppCredential } from '../../services/api'
-import type { AppCredential, AppCredentialAuditEvent, AppCredentialSecret, AppPermission, Bucket } from '../../types/api'
+import { ApiError, createAppCredential, getAppCredentialEvents, getAppCredentials, revokeAppCredential, rotateAppCredential } from '../../api/client'
+import type { AppCredential, AppCredentialAuditEvent, AppCredentialSecret, AppPermission, Bucket } from '../../api/types'
 import { Icon } from '../../components/ui/Icon'
 import { errorMessage } from '../../utils/format'
 

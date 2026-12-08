@@ -179,6 +179,13 @@ func appRoutePermission(r *http.Request) (string, bool) {
 		}
 	case segments[2] == "buckets" && len(segments) == 6 && segments[4] == "objects" && segments[5] == "versions" && method == http.MethodGet:
 		return string(AppPermissionObjectsList), true
+	case segments[2] == "buckets" && len(segments) == 6 && segments[4] == "transfer-urls" && method == http.MethodPost:
+		switch segments[5] {
+		case "download":
+			return string(AppPermissionObjectsRead), true
+		case "upload":
+			return string(AppPermissionObjectsWrite), true
+		}
 	case segments[2] == "objects" && (len(segments) == 4 || (len(segments) == 5 && segments[4] == "download")):
 		if method == http.MethodGet {
 			return string(AppPermissionObjectsRead), true

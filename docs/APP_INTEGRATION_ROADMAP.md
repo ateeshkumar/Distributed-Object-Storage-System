@@ -8,7 +8,7 @@ This roadmap targets S3-inspired storage behavior through this project's API. It
 
 ## Current baseline
 
-- The v1 contract is documented in [API_CONTRACT.md](API_CONTRACT.md), represented by Go response DTOs and matching frontend TypeScript types, and exposed through frontend services for owner, public/protected, and share-link reads. App credentials are scoped to one bucket each; credential management is implemented, while signed transfer URLs and SDKs remain future work.
+- The v1 contract is documented in [API_CONTRACT.md](API_CONTRACT.md), represented by Go response DTOs and matching frontend TypeScript types, and exposed through frontend services for owner, public/protected, share-link, and signed-transfer operations. App credentials are scoped to one bucket each; signed download and direct-upload URLs are implemented, while signed multipart transfers and SDKs remain future work.
 - Owners can set a bucket to `private`, `public`, or `protected` and configure exact website origins.
 - Public buckets support anonymous object listing and versioned reads. Protected bucket listing and direct reads require a bucket-scoped `X-Bucket-Token`.
 - Bucket read tokens are stored hashed, expire after 30 days, and can be revoked. Changing bucket access mode revokes active bucket tokens and object share links.
@@ -46,6 +46,8 @@ This roadmap targets S3-inspired storage behavior through this project's API. It
 - For browser uploads, the frontend asks its trusted backend for a signed URL. The browser sends bytes to ObjectStore using that URL.
 
 **Acceptance:** A browser can upload or download one authorized object without receiving the app's long-lived secret or an ObjectStore user session token. Expired, modified, wrong-method, or wrong-key URLs fail.
+
+**Status: complete for version-bound downloads and one-use direct uploads.** Multipart part URLs remain in phase 4.
 
 ### 4. Support external multipart transfers
 

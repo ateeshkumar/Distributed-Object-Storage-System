@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
-import { ApiError, checkReadiness, createBucket, createBucketAccessToken, deleteBucket, getBuckets, revokeBucketAccessTokens, updateBucketAccess } from '../../services/api'
-import type { AuthSession, Bucket } from '../../types/api'
+import { ApiError, checkReadiness, createBucket, deleteBucket, getBuckets } from '../../api/client'
+import type { AuthSession, Bucket } from '../../api/types'
 import { Icon } from '../../components/ui/Icon'
-import { PasskeySettings } from '../../features/auth/PasskeySettings'
-import { AppCredentialsPanel } from '../../features/credentials/AppCredentialsPanel'
+import { PasskeySettings } from '../../features/settings/PasskeySettings'
+import { BucketAccessDialog } from '../../features/settings/BucketAccessDialog'
 import ExplorerPage from '../Explorer/ExplorerPage'
 import NodesPage from '../Nodes/NodesPage'
 import { Brand } from '../../components/layout/Brand'
-import { BucketLoading, BucketRow, EmptyBuckets, StatCard } from '../../components/storage/BucketList'
-import { connectionLabel, errorMessage, expireSessionIfNeeded, formatBytes, isValidBucketName } from '../../utils/format'
+import { BucketLoading, BucketRow, EmptyBuckets, StatCard } from '../../features/buckets/components/BucketList'
+import { CreateBucketDialog, DeleteBucketDialog } from '../../features/buckets/components/BucketDialogs'
+import { connectionLabel, errorMessage, expireSessionIfNeeded, formatBytes } from '../../utils/format'
 import type { ConnectionState } from '../../utils/format'
 
 type Notice = { tone: 'success' | 'error'; message: string } | null
@@ -131,6 +131,20 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
           </div>
         </nav>
 
+        <div className="mt-8 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-100/45">
+          Manage
+        </div>
+        <nav className="mt-3 space-y-1" aria-label="Workspace settings">
+          <button type="button" onClick={() => setShowNodes(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium text-emerald-50/70 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-emerald-300">
+            <Icon name="database" className="size-[18px] text-emerald-200/70" />
+            Storage health
+          </button>
+          <button type="button" onClick={() => setShowPasskeys(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium text-emerald-50/70 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-emerald-300">
+            <Icon name="fingerprint" className="size-[18px] text-emerald-200/70" />
+            Security settings
+          </button>
+        </nav>
+
         <div className="mt-auto rounded-2xl border border-white/10 bg-white/[0.045] p-4">
           <div className="flex items-center gap-2 text-xs font-semibold text-emerald-50/80">
             <span className={`size-2 rounded-full ${connection === 'ready' ? 'bg-emerald-400' : connection === 'offline' ? 'bg-rose-400' : 'animate-pulse bg-amber-300'}`} />
@@ -175,7 +189,7 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
               <button
                 type="button"
                 onClick={() => setShowNodes(true)}
-                className="inline-flex items-center gap-2 rounded-lg border border-[#dfe7e1] bg-white px-2.5 py-2 text-xs font-semibold text-[#486256] transition hover:border-[#a9c9b4] hover:text-[#167b62] sm:px-3"
+                className="inline-flex items-center gap-2 rounded-lg border border-[#dfe7e1] bg-white px-2.5 py-2 text-xs font-semibold text-[#486256] transition hover:border-[#a9c9b4] hover:text-[#167b62] sm:px-3 lg:hidden"
                 aria-label="View storage nodes"
               >
                 <Icon name="database" className="size-4" />
@@ -184,11 +198,11 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
               <button
                 type="button"
                 onClick={() => setShowPasskeys(true)}
-                className="inline-flex items-center gap-2 rounded-lg border border-[#dfe7e1] bg-white px-2.5 py-2 text-xs font-semibold text-[#486256] transition hover:border-[#a9c9b4] hover:text-[#167b62] sm:px-3"
-                aria-label="Manage passkeys"
+                className="inline-flex items-center gap-2 rounded-lg border border-[#dfe7e1] bg-white px-2.5 py-2 text-xs font-semibold text-[#486256] transition hover:border-[#a9c9b4] hover:text-[#167b62] sm:px-3 lg:hidden"
+                aria-label="Open security settings"
               >
                 <Icon name="fingerprint" className="size-4" />
-                <span className="hidden sm:inline">Passkeys</span>
+                <span className="hidden sm:inline">Security</span>
               </button>
               <ConnectionBadge state={connection} />
               <div className="hidden h-7 w-px bg-[#e0e8e2] sm:block" />
@@ -251,7 +265,7 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
               <StatCard
                 icon="database"
                 label="Quota assigned"
-                value={limitedBuckets ? formatBytes(configuredQuota) : 'â€”'}
+                value={limitedBuckets ? formatBytes(configuredQuota) : 'Unlimited'}
                 detail={limitedBuckets ? `Across ${limitedBuckets} limited ${limitedBuckets === 1 ? 'bucket' : 'buckets'}` : 'No bucket limits set'}
                 tone="blue"
               />
@@ -354,308 +368,6 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
       {showPasskeys && <PasskeySettings token={token} onClose={() => setShowPasskeys(false)} />}
       {showNodes && <NodesPage token={token} onClose={() => setShowNodes(false)} onSignOut={onSignOut} />}
       {selectedBucket && <ExplorerPage bucket={selectedBucket} session={session} onClose={() => setSelectedBucket(null)} onSignOut={onSignOut} />}
-    </div>
-  )
-}
-
-interface CreateBucketDialogProps {
-  onClose: () => void
-  onCreate: (input: { name: string; quota_bytes: number | null }) => Promise<void>
-}
-
-function CreateBucketDialog({ onClose, onCreate }: CreateBucketDialogProps) {
-  const [name, setName] = useState('')
-  const [quotaGB, setQuotaGB] = useState('')
-  const [error, setError] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const cleanName = name.trim()
-  const nameIsValid = isValidBucketName(cleanName)
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setError('')
-    const quotaNumber = quotaGB === '' ? null : Number(quotaGB)
-    const quotaBytes = quotaNumber === null ? null : Math.round(quotaNumber * 1024 ** 3)
-
-    if (!nameIsValid) {
-      setError('Use 3â€“63 lowercase letters, numbers, dots, or hyphens. Start and end with a letter or number.')
-      return
-    }
-    if (quotaNumber !== null && (!Number.isFinite(quotaNumber) || quotaNumber < 0 || !Number.isSafeInteger(quotaBytes))) {
-      setError('Enter a valid quota in GB, or leave it empty for no limit.')
-      return
-    }
-
-    setIsSubmitting(true)
-    try {
-      await onCreate({ name: cleanName, quota_bytes: quotaBytes })
-    } catch (submitError) {
-      setError(errorMessage(submitError))
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
-  return (
-    <DialogShell onClose={onClose} labelledBy="create-bucket-title">
-      <div className="mb-5 flex size-11 items-center justify-center rounded-xl bg-[#e7f3ec] text-[#167b62]">
-        <Icon name="folder" className="size-5" />
-      </div>
-      <h2 id="create-bucket-title" className="text-xl font-semibold tracking-[-0.03em] text-[#19372b]">Create a bucket</h2>
-      <p className="mt-1.5 text-sm leading-6 text-[#7d8c84]">Give this private container a name and optional storage limit.</p>
-
-      <form className="mt-6 space-y-4" onSubmit={submit}>
-        <label className="block">
-          <span className="mb-2 block text-xs font-semibold text-[#475b50]">Bucket name</span>
-          <input
-            autoFocus
-            required
-            minLength={3}
-            maxLength={63}
-            value={name}
-            onChange={(event) => setName(event.target.value.toLowerCase().replace(/\s/g, '-'))}
-            placeholder="e.g. product-images"
-            className="h-11 w-full rounded-xl border border-[#dfe7e1] px-3.5 text-sm text-[#20362b] outline-none transition placeholder:text-[#aab5ae] focus:border-[#69a68c] focus:ring-4 focus:ring-[#198567]/10"
-          />
-          <span className="mt-1.5 block text-[11px] text-[#97a39d]">Lowercase letters, numbers, dots, and hyphens.</span>
-        </label>
-
-        <label className="block">
-          <span className="mb-2 block text-xs font-semibold text-[#475b50]">Quota limit <span className="font-normal text-[#98a39d]">(optional)</span></span>
-          <span className="relative block">
-            <input
-              type="number"
-              min="0"
-              step="0.1"
-              value={quotaGB}
-              onChange={(event) => setQuotaGB(event.target.value)}
-              placeholder="No limit"
-              className="h-11 w-full rounded-xl border border-[#dfe7e1] px-3.5 pr-14 text-sm text-[#20362b] outline-none transition placeholder:text-[#aab5ae] focus:border-[#69a68c] focus:ring-4 focus:ring-[#198567]/10"
-            />
-            <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-medium text-[#8d9b93]">GB</span>
-          </span>
-          <span className="mt-1.5 block text-[11px] text-[#97a39d]">Leave empty for an unlimited quota.</span>
-        </label>
-
-        {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs leading-5 text-rose-800">{error}</p>}
-
-        <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-4">
-          <button type="button" onClick={onClose} className="h-10 rounded-lg px-4 text-sm font-semibold text-[#697a71] transition hover:bg-[#f1f5f2]">Cancel</button>
-          <button type="submit" disabled={isSubmitting || !nameIsValid} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#167b62] px-4 text-sm font-semibold text-white transition hover:bg-[#116b55] disabled:cursor-not-allowed disabled:opacity-50">
-            {isSubmitting && <span className="size-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
-            Create bucket
-          </button>
-        </div>
-      </form>
-    </DialogShell>
-  )
-}
-
-function BucketAccessDialog({ token, bucket, onClose, onUpdated, onSignOut }: { token: string; bucket: Bucket; onClose: () => void; onUpdated: (bucket: Bucket) => void; onSignOut: () => void }) {
-  const [accessMode, setAccessMode] = useState<Bucket['access_mode']>(bucket.access_mode)
-  const [originsText, setOriginsText] = useState(bucket.allowed_origins.join('\n'))
-  const [saving, setSaving] = useState(false)
-  const [tokenBusy, setTokenBusy] = useState(false)
-  const [accessToken, setAccessToken] = useState('')
-  const [tokenExpiresAt, setTokenExpiresAt] = useState('')
-  const [copied, setCopied] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-
-  const origins = originsText.split(/\r?\n/).map((origin) => origin.trim()).filter(Boolean)
-
-  async function savePolicy(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSaving(true)
-    setError('')
-    setNotice('')
-    try {
-      const updated = await updateBucketAccess(token, bucket.id, { access_mode: accessMode, allowed_origins: origins })
-      onUpdated(updated)
-      setOriginsText(updated.allowed_origins.join('\n'))
-      if (bucket.access_mode !== updated.access_mode || updated.access_mode === 'private') {
-        setAccessToken('')
-        setTokenExpiresAt('')
-        setNotice(updated.access_mode === 'private' ? 'Private mode is active; public links and bucket tokens were revoked.' : 'Access mode changed. Previous bucket tokens and object share links were revoked.')
-      } else {
-        setNotice('Bucket access settings saved.')
-      }
-    } catch (saveError) {
-      if (saveError instanceof ApiError && saveError.status === 401) onSignOut()
-      else setError(errorMessage(saveError))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function issueToken() {
-    setTokenBusy(true)
-    setError('')
-    setNotice('')
-    try {
-      const result = await createBucketAccessToken(token, bucket.id)
-      setAccessToken(result.token)
-      setTokenExpiresAt(result.expires_at)
-    } catch (tokenError) {
-      if (tokenError instanceof ApiError && tokenError.status === 401) onSignOut()
-      else setError(errorMessage(tokenError))
-    } finally {
-      setTokenBusy(false)
-    }
-  }
-
-  async function revokeTokens() {
-    setTokenBusy(true)
-    setError('')
-    setNotice('')
-    try {
-      const result = await revokeBucketAccessTokens(token, bucket.id)
-      setAccessToken('')
-      setTokenExpiresAt('')
-      setNotice(result.revoked ? `Revoked ${result.revoked} bucket token${result.revoked === 1 ? '' : 's'}.` : 'No active bucket tokens were found.')
-    } catch (tokenError) {
-      if (tokenError instanceof ApiError && tokenError.status === 401) onSignOut()
-      else setError(errorMessage(tokenError))
-    } finally {
-      setTokenBusy(false)
-    }
-  }
-
-  async function copyToken() {
-    try {
-      await navigator.clipboard.writeText(accessToken)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1800)
-    } catch {
-      setError('Clipboard access is unavailable. Select and copy the token from the field.')
-    }
-  }
-
-  return (
-    <DialogShell onClose={onClose} labelledBy="bucket-access-title">
-      <div className="mb-5 flex size-11 items-center justify-center rounded-xl bg-[#e7f3ec] text-[#167b62]"><Icon name="shield" className="size-5" /></div>
-      <h2 id="bucket-access-title" className="break-all text-xl font-semibold tracking-[-0.03em] text-[#19372b]">Bucket access</h2>
-      <p className="mt-1 text-sm text-[#7d8c84]">{bucket.name}</p>
-
-      <form className="mt-5 space-y-4" onSubmit={savePolicy}>
-        <label className="block">
-          <span className="mb-2 block text-xs font-semibold text-[#475b50]">Access mode</span>
-          <select value={accessMode} onChange={(event) => setAccessMode(event.target.value as Bucket['access_mode'])} className="h-11 w-full rounded-lg border border-[#dfe7e1] bg-white px-3 text-sm text-[#20362b] outline-none focus:border-[#69a68c]">
-            <option value="private">Private</option>
-            <option value="protected">Protected (token required)</option>
-            <option value="public">Public (no token required)</option>
-          </select>
-        </label>
-
-        <label className="block">
-          <span className="mb-2 block text-xs font-semibold text-[#475b50]">Allowed website origins <span className="font-normal text-[#98a39d]">(optional, one per line)</span></span>
-          <textarea value={originsText} onChange={(event) => setOriginsText(event.target.value)} rows={3} placeholder={'https://app.example.com\nhttp://localhost:5173'} className="w-full resize-y rounded-lg border border-[#dfe7e1] px-3 py-2.5 font-mono text-xs text-[#20362b] outline-none placeholder:text-[#aab5ae] focus:border-[#69a68c]" />
-          <span className="mt-1 block text-[10px] leading-4 text-[#97a39d]">Enter exact origins only, including scheme and port when needed. No paths or wildcards.</span>
-        </label>
-
-        <div className={`rounded-lg px-3 py-2.5 text-xs leading-5 ${accessMode === 'public' ? 'bg-amber-50 text-amber-900' : accessMode === 'protected' ? 'bg-blue-50 text-blue-900' : 'bg-[#f3f7f4] text-[#60766a]'}`}>
-          {accessMode === 'public' ? 'Anyone can list keys and read all available versions. CORS limits browsers, but does not stop curl or other servers.' : accessMode === 'protected' ? 'Reads require the X-Bucket-Token header. An origin list additionally restricts browser requests; the token is the actual access credential.' : 'Bucket-wide public reads are disabled. Saving Private also revokes all existing object share links and bucket tokens.'}
-        </div>
-
-        <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-4">
-          <button type="button" onClick={onClose} className="h-10 rounded-lg px-4 text-sm font-semibold text-[#697a71] transition hover:bg-[#f1f5f2]">Close</button>
-          <button type="submit" disabled={saving} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#167b62] px-4 text-sm font-semibold text-white transition hover:bg-[#116b55] disabled:opacity-50">{saving ? 'Saving…' : 'Save access'}</button>
-        </div>
-      </form>
-
-      {bucket.access_mode === 'protected' && accessMode === 'protected' && (
-        <section className="mt-5 border-t border-[#edf1ee] pt-4">
-          <h3 className="text-xs font-semibold text-[#475b50]">Read token</h3>
-          <p className="mt-1 text-[11px] leading-5 text-[#87958d]">Tokens expire after 30 days. Copy the token now; the full value is only shown once.</p>
-          {accessToken && (
-            <div className="mt-3">
-              <input aria-label="New bucket read token" readOnly value={accessToken} onFocus={(event) => event.currentTarget.select()} className="h-10 w-full rounded-lg border border-[#dce7df] bg-[#fbfdfb] px-3 font-mono text-[11px] text-[#40574a]" />
-              <div className="mt-1 flex items-center justify-between gap-2">
-                <span className="text-[10px] text-[#8a9891]">Expires {new Date(tokenExpiresAt).toLocaleString()}</span>
-                <button type="button" onClick={() => void copyToken()} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#e5f2ea] px-2.5 text-[11px] font-semibold text-[#167b62] hover:bg-[#d9ecdf]"><Icon name={copied ? 'check' : 'copy'} className="size-3.5" />{copied ? 'Copied' : 'Copy'}</button>
-              </div>
-            </div>
-          )}
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={() => void issueToken()} disabled={tokenBusy} className="h-9 rounded-lg bg-[#e5f2ea] px-3 text-xs font-semibold text-[#167b62] hover:bg-[#d9ecdf] disabled:opacity-50">{tokenBusy ? 'Working…' : 'Create token'}</button>
-            <button type="button" onClick={() => void revokeTokens()} disabled={tokenBusy} className="h-9 rounded-lg px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Revoke all tokens</button>
-          </div>
-          <code className="mt-3 block break-all rounded-lg bg-[#f5f7f5] px-3 py-2 text-[10px] leading-5 text-[#697b70]">GET /api/v1/access/buckets/{bucket.id}/objects?key=&lt;encoded-key&gt;&amp;v=1<br />Header: X-Bucket-Token: &lt;token&gt;</code>
-        </section>
-      )}
-
-      <AppCredentialsPanel token={token} bucket={bucket} onSignOut={onSignOut} />
-
-      {notice && <p role="status" className="mt-3 text-xs text-emerald-700">{notice}</p>}
-      {error && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs leading-5 text-rose-800">{error}</p>}
-    </DialogShell>
-  )
-}
-
-interface DeleteBucketDialogProps {
-  bucket: Bucket
-  onClose: () => void
-  onDelete: (bucket: Bucket) => Promise<void>
-}
-
-function DeleteBucketDialog({ bucket, onClose, onDelete }: DeleteBucketDialogProps) {
-  const [error, setError] = useState('')
-  const [isDeleting, setIsDeleting] = useState(false)
-
-  async function confirmDelete() {
-    setError('')
-    setIsDeleting(true)
-    try {
-      await onDelete(bucket)
-    } catch (deleteError) {
-      setError(errorMessage(deleteError))
-    } finally {
-      setIsDeleting(false)
-    }
-  }
-
-  return (
-    <DialogShell onClose={onClose} labelledBy="delete-bucket-title">
-      <div className="mb-5 flex size-11 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
-        <Icon name="trash" className="size-5" />
-      </div>
-      <h2 id="delete-bucket-title" className="text-xl font-semibold tracking-[-0.03em] text-[#19372b]">Delete this bucket?</h2>
-      <p className="mt-2 text-sm leading-6 text-[#7d8c84]">
-        <span className="font-semibold text-[#42594d]">{bucket.name}</span> will be removed from your workspace. The bucket must be empty before it can be deleted.
-      </p>
-      {error && <p role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs leading-5 text-rose-800">{error}</p>}
-      <div className="mt-6 flex justify-end gap-2 border-t border-[#edf1ee] pt-4">
-        <button type="button" onClick={onClose} className="h-10 rounded-lg px-4 text-sm font-semibold text-[#697a71] transition hover:bg-[#f1f5f2]">Cancel</button>
-        <button type="button" onClick={confirmDelete} disabled={isDeleting} className="inline-flex h-10 items-center gap-2 rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50">
-          {isDeleting && <span className="size-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
-          Delete bucket
-        </button>
-      </div>
-    </DialogShell>
-  )
-}
-
-interface DialogShellProps {
-  children: ReactNode
-  onClose: () => void
-  labelledBy: string
-}
-
-function DialogShell({ children, onClose, labelledBy }: DialogShellProps) {
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#102720]/45 p-4 backdrop-blur-[3px]"
-      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}
-      onKeyDown={(event) => { if (event.key === 'Escape') onClose() }}
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={labelledBy}
-        className="max-h-[calc(100vh-2rem)] w-full max-w-[440px] overflow-y-auto rounded-[22px] border border-white/70 bg-white p-6 shadow-[0_24px_90px_rgba(12,35,26,0.24)] sm:p-7"
-      >
-        {children}
-      </section>
     </div>
   )
 }

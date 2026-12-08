@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AuthScreen } from '../features/auth/AuthScreen'
 import BucketsPage from '../pages/Buckets/BucketsPage'
-import type { AuthSession } from '../types/api'
+import type { AuthSession } from '../api/types'
 
 const sessionKey = 'objectstore.session'
 

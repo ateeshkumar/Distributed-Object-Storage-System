@@ -29,7 +29,7 @@ In this mode, an object write is acknowledged after the single healthy node stor
 
 For local development, copy `.env.example` to `.env` and change the values as needed. Defaults are development-only. `docker compose down` retains named data volumes; `docker compose down -v` deletes them.
 
-The end-to-end Compose setup is the supported local run path. For auth/bucket-only Go development, start PostgreSQL with `docker compose up -d postgres`, set `DATABASE_URL`, `JWT_SECRET`, and `INTERNAL_TOKEN`, then run `go run ./cmd/api` here. Non-empty object writes need separately configured storage-node processes. Use Go 1.26.2 or newer.
+The end-to-end Compose setup is the supported local run path. For Go development, start PostgreSQL with `docker compose up -d postgres`, set `DATABASE_URL`, `JWT_SECRET`, `INTERNAL_TOKEN`, and `TRANSFER_SIGNING_SECRET`, then run `go run ./cmd/api` here. Non-empty object writes need separately configured storage-node processes. Use Go 1.26.2 or newer.
 
 ## Configuration
 
@@ -47,6 +47,9 @@ The end-to-end Compose setup is the supported local run path. For auth/bucket-on
 | `REPLICATION_FACTOR` | `2` | Healthy node copies required before acknowledging a write |
 | `APP_CREDENTIAL_MAX_ACTIVE_PER_BUCKET` | `10` | Maximum non-expired, non-revoked app credentials per bucket |
 | `APP_CREDENTIAL_REQUESTS_PER_MINUTE` | `120` | Per-app-credential data API requests per minute |
+| `TRANSFER_SIGNING_SECRET` | required, at least 32 bytes | HMAC key for short-lived signed transfer URLs |
+| `SIGNED_TRANSFER_MAX_TTL_SECONDS` | `900` | Maximum URL lifetime; may be configured from 60 to 3600 seconds |
+| `PUBLIC_API_BASE_URL` | `http://localhost:28080` | Public API origin/prefix used in returned transfer URLs |
 | `STORAGE_TEMP_DIR` | OS temporary directory | Bounded per-chunk staging area for API uploads |
 
 Storage nodes use `NODE_ID`, `NODE_NAME`, `NODE_URL`, `DATA_DIR`, `NODE_CAPACITY_BYTES`, `MAX_CHUNK_BYTES`, `API_HEARTBEAT_URL`, and `INTERNAL_TOKEN`. Heartbeats become stale after 30 seconds. The default Compose stack sets the node capacity to 100 GiB per node and retains bytes in separate named volumes.
@@ -78,6 +81,9 @@ Authenticated user routes require `Authorization: Bearer <access_token>`.
 | `GET` | `/api/v1/buckets/{bucketID}/objects/versions?key={key}` | List available versions for an object key |
 | `GET` | `/api/v1/objects/{id}` | Read an owned object version |
 | `GET` | `/api/v1/objects/{id}/download` | Stream a verified object; supports one byte range |
+| `POST` | `/api/v1/buckets/{bucketID}/transfer-urls/download` | Issue a short-lived, version-bound signed GET URL |
+| `POST` | `/api/v1/buckets/{bucketID}/transfer-urls/upload` | Issue a short-lived, one-use signed PUT URL |
+| `GET`, `PUT` | `/api/v1/transfers/{token}` | Transfer bytes using a signed URL; no user or app token is sent |
 | `POST` | `/api/v1/objects/{id}/shares` | Create a public read link for the object's key |
 | `DELETE` | `/api/v1/objects/{id}/shares` | Revoke all public links for the object's key |
 | `DELETE` | `/api/v1/objects/{id}` | Delete an owned version; restore the previous latest version when applicable |
@@ -95,6 +101,8 @@ Authenticated user routes require `Authorization: Bearer <access_token>`.
 Public share URLs use `GET /api/v1/shared/{token}?v={version}` and do not require authentication. Omit `v` to read the latest version; a positive `v` selects that available version. A share token grants read access to all available versions of its exact bucket/key until the owner revokes links for that key. Treat the URL like a credential and serve it only over HTTPS outside local development.
 
 Trusted backend app credentials use `Authorization: Bearer <os_app_...>` on object and multipart data-plane routes. Each credential is bound to one bucket and explicit actions. The API stores only SHA-256 secret hashes, returns the secret only from create/rotate, supports expiry/revocation/rotation, records last use and lifecycle events, and defaults to 10 active credentials per bucket and 120 requests per minute per credential. Rate-limit counters are process-local; run one API process until the limiter is backed by shared state. Credential management itself always requires the owner's user session token.
+
+Owners or authorized app credentials can request signed transfer URLs. Downloads bind the exact bucket, key, selected version, method, and expiry. Uploads bind the same scope plus any supplied size, content type, and SHA-256 constraints; PUT URLs are single-use, so request a fresh URL after a failed attempt. Set `PUBLIC_API_BASE_URL` to the externally reachable HTTPS API base behind a reverse proxy. The token is a short-lived bearer capability and is redacted from API request logs.
 
 Buckets default to `private`. `public` enables anonymous listing and reads; `protected` requires a random, hashed-at-rest `X-Bucket-Token` that expires after 30 days. Both modes can use an exact-origin allowlist for browser requests. An empty allowlist allows any browser origin. CORS is not an authentication mechanism: public data can still be read by direct HTTP clients, and protected mode always requires its bucket token for listing and direct bucket reads. An explicitly created object share URL is a separate key-scoped bearer capability. Changing access mode revokes existing bucket tokens and object share links; saving `private` also clears any remaining links.
 

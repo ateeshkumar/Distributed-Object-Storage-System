@@ -62,6 +62,14 @@ export interface AppCredentialAuditPage {
   has_more: boolean
 }
 
+export interface SignedTransferURL {
+  url: string
+  method: 'GET' | 'PUT'
+  expires_at: string
+  headers: Record<string, string>
+  single_use: boolean
+}
+
 export interface AuthSession {
   user: User
   access_token: string

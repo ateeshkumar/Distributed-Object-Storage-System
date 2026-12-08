@@ -19,6 +19,7 @@ import (
 	"Backend/internal/monitoring"
 	"Backend/internal/object"
 	"Backend/internal/storage"
+	"Backend/internal/transfer"
 	"Backend/internal/upload"
 	"Backend/migrations"
 
@@ -73,11 +74,14 @@ func run() error {
 		return err
 	}
 	storageService := storage.NewService(dbPool, cfg.InternalToken, cfg.ReplicationFactor)
+	transferManager := transfer.NewManager(dbPool, cfg.TransferSigningSecret, cfg.PublicAPIBaseURL, cfg.SignedTransferMaxTTLSeconds, cfg.MaxObjectBytes)
 	metrics := monitoring.New()
 
 	router := chi.NewRouter()
 	router.Use(middleware.RequestID)
+	router.Use(transfer.RedactTokenForLogging)
 	router.Use(middleware.Logger)
+	router.Use(transfer.RestoreTokenPath)
 	router.Use(middleware.Recoverer)
 	router.Use(metrics.Middleware)
 
@@ -96,11 +100,14 @@ func run() error {
 		bucket.RegisterRoutes(protected, dbPool)
 		storage.RegisterMonitoringRoutes(protected, dbPool, cfg.ReplicationFactor)
 	})
+	var objectHandler *object.Handler
 	router.Group(func(dataPlane chi.Router) {
 		dataPlane.Use(appCredentialAuth.RequireUserOrApp(tokenManager))
-		object.RegisterRoutes(dataPlane, dbPool, storageService, cfg.StorageTempDir, cfg.MaxObjectBytes, cfg.ChunkBytes)
+		objectHandler = object.RegisterRoutes(dataPlane, dbPool, storageService, cfg.StorageTempDir, cfg.MaxObjectBytes, cfg.ChunkBytes)
+		transferManager.RegisterIssueRoutes(dataPlane)
 		upload.RegisterRoutes(dataPlane, dbPool, storageService, cfg.StorageTempDir, cfg.MaxPartBytes, cfg.MaxObjectBytes)
 	})
+	transferManager.RegisterPublicRoutes(router, objectHandler.DownloadSigned, objectHandler.UploadSigned)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -152,6 +159,9 @@ func maintenanceLoop(ctx context.Context, dbPool *pgxpool.Pool, storageService *
 		}
 		if err := object.CleanupAbandoned(maintenanceCtx, dbPool); err != nil {
 			log.Printf("abandoned object cleanup pass: %v", err)
+		}
+		if err := transfer.CleanupExpired(maintenanceCtx, dbPool); err != nil {
+			log.Printf("signed transfer cleanup pass: %v", err)
 		}
 		cancel()
 		select {

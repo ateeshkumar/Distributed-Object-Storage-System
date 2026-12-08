@@ -14,7 +14,7 @@ The default Compose stack has three storage nodes and `REPLICATION_FACTOR=2`. Ke
 
 ## Configure and start
 
-1. Copy `.env.example` to `.env`. Replace the development PostgreSQL password, `JWT_SECRET`, and `INTERNAL_TOKEN` with independent random secrets. `JWT_SECRET` and `INTERNAL_TOKEN` must each be at least 32 bytes. Keep `.env` out of source control and restrict access to it on the host.
+1. Copy `.env.example` to `.env`. Replace the development PostgreSQL password, `JWT_SECRET`, `INTERNAL_TOKEN`, and `TRANSFER_SIGNING_SECRET` with independent random secrets. The three API secrets must each be at least 32 bytes. Set `PUBLIC_API_BASE_URL` to the externally reachable HTTPS API origin/prefix. Keep `.env` out of source control and restrict access to it on the host.
 2. Set `WEBAUTHN_RP_ID` to the frontend hostname and `WEBAUTHN_ORIGIN` to its exact HTTPS origin, including the port if nonstandard. Set `API_HOST_BIND` and `API_PORT` for the private API address that the reverse proxy can reach.
 3. Review `MAX_OBJECT_BYTES`, `MAX_PART_BYTES`, `CHUNK_BYTES`, `REPLICATION_FACTOR`, and each node's configured capacity against available disk and network capacity.
 4. Validate and start the stack:

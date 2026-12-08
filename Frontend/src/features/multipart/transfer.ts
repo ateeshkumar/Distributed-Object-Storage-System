@@ -1,5 +1,5 @@
-import { ApiError, completeMultipartUpload, getMultipartUpload, initiateMultipartUpload, uploadMultipartPart } from '../../services/api'
-import type { MultipartCompletionPart, StoredObject } from '../../types/api'
+import { ApiError, completeMultipartUpload, getMultipartUpload, initiateMultipartUpload, uploadMultipartPart } from '../../api/client'
+import type { MultipartCompletionPart, StoredObject } from '../../api/types'
 import type { SavedMultipartUpload } from './sessions'
 
 const recommendedPartSize = 16 * 1024 * 1024

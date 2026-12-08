@@ -4,7 +4,7 @@
 
 **Status:** Implemented v1 storage endpoints and owner-managed app credentials with server-side action and bucket-scope enforcement.
 
-The paginated object and multipart JSON shapes are represented by backend response DTOs and mirrored in the frontend TypeScript API types. The frontend API client exposes owner operations as well as the documented public/protected and share-link reads, including byte ranges.
+The paginated object and multipart JSON shapes are represented by backend response DTOs and mirrored in the frontend TypeScript API types. The frontend API client exposes owner operations, public/protected and share-link reads, byte ranges, and signed transfer flows.
 
 ObjectStore exposes its own S3-inspired HTTP API. It is not AWS S3 wire-protocol compatible, so AWS SDKs and S3 signing conventions are not supported by this contract. The default local API base URL is `http://localhost:28080`; deployments should use HTTPS.
 
@@ -71,7 +71,25 @@ The default is at most 10 active credentials per bucket (`APP_CREDENTIAL_MAX_ACT
 
 Credential listing includes `created_at`, `expires_at`, `last_used_at`, `rotated_at`, `revoked_at`, and selected actions, plus `max_active_per_bucket` and the current `active_count` in the paginated response. `last_used_at` is updated for each authorized request. Audit records capture create/rotate/revoke events and the action/expiry metadata, never the secret. Rotate resets `last_used_at`; revoke invalidates subsequent requests immediately. Credentials expire automatically at `expires_at`.
 
-For data-plane calls, the server maps each route to one required action: latest-object and version-history listing use `objects:list`; metadata, byte, range, and version reads use `objects:read`; direct upload uses `objects:write`; version deletion uses `objects:delete`; and every multipart lifecycle endpoint uses `uploads:multipart`. Missing action or a bucket/object/upload outside the credential's bucket returns `403`. Management endpoints still require the owner's one-hour user session token. Public reads, protected `X-Bucket-Token` reads, and share URLs remain distinct paths and do not accept app credentials as substitutes.
+For data-plane calls, the server maps each route to one required action: latest-object and version-history listing use `objects:list`; metadata, byte, range, version reads, and download-URL issuance use `objects:read`; direct upload and upload-URL issuance use `objects:write`; version deletion uses `objects:delete`; and every multipart lifecycle endpoint uses `uploads:multipart`. Missing action or a bucket/object/upload outside the credential's bucket returns `403`. Management endpoints still require the owner's one-hour user session token. Public reads, protected `X-Bucket-Token` reads, and share URLs remain distinct paths and do not accept app credentials as substitutes.
+
+### Short-lived signed transfer URLs
+
+Use a signed URL when a browser or other client should transfer one object's bytes without receiving a user session token or long-lived app credential. An owner session can issue a URL for an owned bucket. An app credential can issue one only when it has `objects:read` for a download or `objects:write` for an upload and is scoped to the path's bucket.
+
+| Method | Path | Authorization | Behavior |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/buckets/{bucketID}/transfer-urls/download` | Owner or app credential with `objects:read` | Body: `{"key":"reports/report.pdf","version":2,"expires_in_seconds":300}`. Version is optional; omitted selects latest. Returns a short-lived signed `GET` URL bound to the selected version. |
+| `POST` | `/api/v1/buckets/{bucketID}/transfer-urls/upload` | Owner or app credential with `objects:write` | Body: `{"key":"reports/report.pdf","size_bytes":1234,"content_type":"application/pdf","checksum_sha256":"<64 lowercase hex characters>","expires_in_seconds":300}`. The size, content type, and checksum fields are optional constraints. Returns a one-use signed `PUT` URL. |
+| `GET` | `/api/v1/transfers/{token}` | Signed URL holder | Download the exact key/version in the token; supports a single `Range` header. No other authentication header is needed. |
+| `PUT` | `/api/v1/transfers/{token}` | Signed URL holder | Upload raw bytes to the exact bucket/key in the token. No other authentication header is needed. |
+| `OPTIONS` | `/api/v1/transfers/{token}` | Browser preflight | Validates the signed method and the bucket's exact-origin policy. |
+
+URL issuance returns `201 Created`, `Cache-Control: no-store`, and a JSON object with `url`, `method`, `expires_at`, required request `headers`, and `single_use`. Transfer URLs default to 300 seconds. `SIGNED_TRANSFER_MAX_TTL_SECONDS` defaults to 900 seconds and configures the server-enforced maximum (allowed configuration range 60–3600 seconds). `PUBLIC_API_BASE_URL` sets the externally reachable base used in returned absolute URLs; set it to the HTTPS API origin/prefix behind a reverse proxy. The HMAC key is `TRANSFER_SIGNING_SECRET` and must be at least 32 bytes.
+
+The URL signature binds HTTP method, bucket, key, expiry, and selected version for downloads. Download tokens can be reused until expiry. Upload tokens additionally bind each supplied content constraint and are atomically marked used before the body is accepted, preventing replay or concurrent duplicate versions. A failed upload attempt consumes its URL; the trusted backend should issue a fresh URL for retry. The server verifies actual body size and SHA-256 before publishing an upload when those constraints were supplied. Signed URL tokens are bearer capabilities; the API redacts them from request logs, and clients must keep them out of analytics and referrer data.
+
+When a browser uses a signed URL, it sends the bytes directly to ObjectStore without an `Authorization` header. CORS uses the bucket's configured `allowed_origins`; an empty list permits any origin. Upload preflight allows `Content-Type` and `X-Checksum-SHA256`; download preflight allows `Range`. The browser must request a new upload URL through its trusted backend after a failed one-use PUT.
 
 ## Bucket access modes and public reads
 
@@ -94,7 +112,7 @@ Owners create a protected read token with `POST /api/v1/buckets/{id}/access-toke
 
 ### CORS
 
-`allowed_origins` is a list of up to 50 exact `http` or `https` origins (scheme, host, optional port; no paths, wildcards, query, or fragment). An empty list allows any browser origin. Public-read and share endpoints support `OPTIONS`; allowed methods are `GET, OPTIONS`, and allowed request headers are `Accept, Range, X-Bucket-Token`. Browser responses expose `Accept-Ranges`, `Content-Range`, `ETag`, `X-Checksum-SHA256`, and `X-Object-Id`. CORS does not stop curl, server-side clients, or other non-browser HTTP clients.
+`allowed_origins` is a list of up to 50 exact `http` or `https` origins (scheme, host, optional port; no paths, wildcards, query, or fragment). An empty list allows any browser origin. Public-read and share endpoints support `OPTIONS`; allowed methods are `GET, OPTIONS`, and allowed request headers are `Accept, Range, X-Bucket-Token`. Signed transfer preflight allows only the method bound to that URL (`GET` or `PUT`) plus `OPTIONS`; it permits `Accept`, `Content-Type`, `Range`, and `X-Checksum-SHA256`. Browser responses expose `Accept-Ranges`, `Content-Range`, `ETag`, `X-Checksum-SHA256`, and `X-Object-Id`. CORS does not stop curl, server-side clients, or other non-browser HTTP clients.
 
 ## Owner and public endpoint reference
 
@@ -204,12 +222,12 @@ A deployment may override size limits; clients should use `max_part_bytes` retur
 
 | Status | Meaning and typical cases |
 | --- | --- |
-| `400 Bad Request` | Invalid JSON, UUID, key, version, part number, or completion manifest. Invalid pagination numbers themselves use defaults rather than returning `400`. |
+| `400 Bad Request` | Invalid JSON, UUID, key, version, part number, transfer constraints, or completion manifest. Invalid pagination numbers themselves use defaults rather than returning `400`. |
 | `401 Unauthorized` | Missing/invalid/expired user or app credential, or missing/expired/revoked `X-Bucket-Token` for a protected read. |
-| `403 Forbidden` | App credential lacks the required action or bucket scope; or browser `Origin` is not allowed by the bucket's CORS policy. CORS is a browser policy response, not a substitute for authorization. |
+| `403 Forbidden` | App credential lacks the required action or bucket scope; signed URL method/header does not match; or browser `Origin` is not allowed by the bucket's CORS policy. CORS is a browser policy response, not a substitute for authorization. |
 | `404 Not Found` | Bucket/object/version/share/session absent, private bucket's public route, or resource not owned by the caller. |
-| `409 Conflict` | Duplicate bucket name, access-mode precondition, or invalid multipart state such as completing an already completing session. |
-| `410 Gone` | Multipart upload has expired or a completed upload's object is no longer available. |
+| `409 Conflict` | Duplicate bucket/credential name, signed download constraints do not match the selected version, access-mode precondition, or invalid multipart state such as completing an already completing session. |
+| `410 Gone` | Multipart upload or signed URL has expired; a single-use upload URL has already been consumed; or a completed upload's object is no longer available. |
 | `413 Content Too Large` | Object/part limit exceeded or adding the latest object version would exceed bucket quota. |
 | `416 Range Not Satisfiable` | Invalid or unsatisfiable single byte range; includes `Content-Range: bytes */size`. |
 | `500 Internal Server Error` | Unexpected API/database failure. Response contains a generic `error` description; detailed internals are logged server-side. |
@@ -222,6 +240,6 @@ Successful mutations use `201 Created` for new objects, sessions, parts, and sha
 
 - A website's browser code may use public reads. For protected reads, keep the bucket token behind a trusted backend when it must remain secret; CORS cannot hide a token embedded in JavaScript.
 - Use the owner user token only from a trusted backend or the ObjectStore console. Do not ship it in a public browser app.
-- Trusted backend services can use app credentials directly for the scoped data-plane actions. For browser uploads/downloads, wait for signed transfer URLs; never give a long-lived app secret to browser code. See the [integration roadmap](APP_INTEGRATION_ROADMAP.md).
+- Trusted backend services can use app credentials to request scoped signed transfer URLs. Their browser clients can then upload or download without receiving a long-lived app secret; never place that secret in browser code. See the [integration roadmap](APP_INTEGRATION_ROADMAP.md).
 - Treat share URLs and bucket read tokens as bearer secrets, use HTTPS in deployment, and revoke them when no longer needed.
 

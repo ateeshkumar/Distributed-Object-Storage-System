@@ -20,8 +20,9 @@ import type {
   Passkey,
   StorageNodesResponse,
   StoredObject,
+  SignedTransferURL,
   UploadedPart,
-} from '../types/api'
+} from './types'
 import type { PasskeyCreationOptionsJSON, PasskeyRequestOptionsJSON, SerializedPasskeyCredential } from '../features/auth/webauthn'
 
 export class ApiError extends Error {
@@ -178,6 +179,19 @@ export function getAppCredentialEvents(token: string, bucketID: string, options:
     `/api/v1/buckets/${encodeURIComponent(bucketID)}/app-credential-events${suffix}`,
     { token },
   )
+}
+
+export function createSignedTransferURL(
+  token: string,
+  bucketID: string,
+  operation: 'download' | 'upload',
+  input: { key: string; version?: number; expires_in_seconds?: number; size_bytes?: number; content_type?: string; checksum_sha256?: string },
+) {
+  return request<SignedTransferURL>(`/api/v1/buckets/${encodeURIComponent(bucketID)}/transfer-urls/${operation}`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify(input),
+  })
 }
 
 export function getStorageNodes(token: string) {
@@ -345,18 +359,13 @@ function toRangeHeader(range: ObjectByteRange) {
 }
 
 export async function uploadObject(token: string, bucketID: string, key: string, file: File, signal?: AbortSignal) {
-  const query = new URLSearchParams({ key })
-  const headers = new Headers({
-    Accept: 'application/json',
-    'Content-Type': file.type || 'application/octet-stream',
-    Authorization: `Bearer ${token}`,
+  const signed = await createSignedTransferURL(token, bucketID, 'upload', {
+    key,
+    size_bytes: file.size,
+    content_type: file.type || 'application/octet-stream',
   })
-  const response = await fetch(`${apiBaseUrl}/api/v1/buckets/${encodeURIComponent(bucketID)}/objects?${query}`, {
-    method: 'POST',
-    headers,
-    body: file,
-    signal,
-  }).catch((error: unknown) => {
+  const headers = new Headers({ Accept: 'application/json', ...signed.headers })
+  const response = await fetch(signed.url, { method: signed.method, headers, body: file, signal }).catch((error: unknown) => {
     if (signal?.aborted) throw new DOMException('Upload paused', 'AbortError')
     if (error instanceof DOMException && error.name === 'AbortError') throw error
     throw new ApiError('Could not reach the API. Make sure the backend is running.', 0)
@@ -449,7 +458,9 @@ interface SaveFilePickerWindow extends Window {
 
 export async function downloadObject(
   token: string,
-  objectID: string,
+  bucketID: string,
+  key: string,
+  version: number,
   filename: string,
   onProgress: (progress: DownloadProgress) => void,
   options: { range?: ObjectByteRange; signal?: AbortSignal } = {},
@@ -460,7 +471,14 @@ export async function downloadObject(
     (handle) => ({ handle }),
     (error: unknown) => ({ error }),
   )
-  const response = await getObjectDownloadResponse(token, objectID, options)
+  const signed = await createSignedTransferURL(token, bucketID, 'download', { key, version })
+  const headers = new Headers({ Accept: 'application/octet-stream' })
+  if (options.range) headers.set('Range', toRangeHeader(options.range))
+  const response = await fetch(signed.url, { method: signed.method, headers, signal: options.signal }).catch((error: unknown) => {
+    if (options.signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw new DOMException('Request cancelled', 'AbortError')
+    throw new ApiError('Could not reach the API. Make sure the backend is running.', 0)
+  })
+  if (!response.ok) await throwResponseError(response)
 
   const contentLength = response.headers.get('Content-Length')
   const totalHeader = contentLength === null ? Number.NaN : Number(contentLength)

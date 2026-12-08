@@ -19,6 +19,7 @@ import (
 
 	"Backend/internal/auth"
 	"Backend/internal/storage"
+	"Backend/internal/transfer"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -68,7 +69,7 @@ type manifestChunk struct {
 
 var errQuotaExceeded = errors.New("bucket quota exceeded")
 
-func RegisterRoutes(router chi.Router, db *pgxpool.Pool, storageService *storage.Service, tempDir string, maxObjectSize, chunkSize int64) {
+func RegisterRoutes(router chi.Router, db *pgxpool.Pool, storageService *storage.Service, tempDir string, maxObjectSize, chunkSize int64) *Handler {
 	handler := &Handler{db: db, storage: storageService, tempDir: tempDir, maxObjectSize: maxObjectSize, chunkSize: chunkSize}
 	router.Post("/api/v1/buckets/{bucketID}/objects", handler.upload)
 	router.Get("/api/v1/buckets/{bucketID}/objects", handler.list)
@@ -78,6 +79,7 @@ func RegisterRoutes(router chi.Router, db *pgxpool.Pool, storageService *storage
 	router.Post("/api/v1/objects/{id}/shares", handler.createShare)
 	router.Delete("/api/v1/objects/{id}/shares", handler.revokeShares)
 	router.Delete("/api/v1/objects/{id}", handler.delete)
+	return handler
 }
 
 func RegisterPublicRoutes(router chi.Router, db *pgxpool.Pool, storageService *storage.Service) {
@@ -104,7 +106,26 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "key is required and must be at most 1024 bytes"})
 		return
 	}
+	h.uploadObject(w, r, userID, bucketID, key, nil)
+}
+
+// UploadSigned handles a previously authorized one-time upload capability.
+func (h *Handler) UploadSigned(w http.ResponseWriter, r *http.Request, claims transfer.Claims) {
+	userID, userOK := parseUUID(claims.UserID)
+	bucketID, bucketOK := parseUUID(claims.BucketID)
+	if !userOK || !bucketOK {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid signed upload scope"})
+		return
+	}
+	h.uploadObject(w, r, userID, bucketID, claims.Key, &claims)
+}
+
+func (h *Handler) uploadObject(w http.ResponseWriter, r *http.Request, userID, bucketID pgtype.UUID, key string, constraints *transfer.Claims) {
 	contentType := normalizedContentType(r.Header.Get("Content-Type"))
+	if constraints != nil && constraints.ContentType != "" && contentType != constraints.ContentType {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Content-Type does not match the signed transfer"})
+		return
+	}
 	objectID, version, err := h.beginObject(r.Context(), bucketID, userID, key, contentType)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "bucket not found"})
@@ -192,6 +213,14 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	checksum := hex.EncodeToString(objectHash.Sum(nil))
+	if constraints != nil && constraints.SizeBytes != nil && total != *constraints.SizeBytes {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "uploaded body size does not match the signed transfer"})
+		return
+	}
+	if constraints != nil && constraints.ChecksumSHA256 != "" && checksum != constraints.ChecksumSHA256 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "uploaded body checksum does not match the signed transfer"})
+		return
+	}
 	object, err := h.finalizeObject(r.Context(), objectID, bucketID, userID, key, version, total, checksum)
 	if errors.Is(err, errQuotaExceeded) {
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "object would exceed the bucket quota"})
@@ -204,6 +233,35 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	completed = true
 	writeJSON(w, http.StatusCreated, object)
+}
+
+// DownloadSigned streams exactly the object version bound into a signed URL.
+func (h *Handler) DownloadSigned(w http.ResponseWriter, r *http.Request, claims transfer.Claims) {
+	userID, userOK := parseUUID(claims.UserID)
+	bucketID, bucketOK := parseUUID(claims.BucketID)
+	if !userOK || !bucketOK || claims.Version == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid signed download scope"})
+		return
+	}
+	var item Object
+	err := h.db.QueryRow(r.Context(), `
+		SELECT o.id::text, o.object_key, o.version_number, o.size_bytes, o.content_type, COALESCE(o.checksum_sha256, ''), o.created_at, o.updated_at
+		FROM objects o JOIN buckets b ON b.id=o.bucket_id
+		WHERE o.bucket_id=$1 AND b.user_id=$2 AND o.object_key=$3 AND o.version_number=$4 AND o.status='available'
+	`, bucketID, userID, claims.Key, *claims.Version).Scan(&item.ID, &item.Key, &item.Version, &item.SizeBytes, &item.ContentType, &item.Checksum, &item.CreatedAt, &item.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "object version not found"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not load signed object"})
+		return
+	}
+	if claims.SizeBytes != nil && item.SizeBytes != *claims.SizeBytes || claims.ContentType != "" && item.ContentType != claims.ContentType || claims.ChecksumSHA256 != "" && item.Checksum != claims.ChecksumSHA256 {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "object metadata no longer matches the signed transfer"})
+		return
+	}
+	h.streamObject(w, r, item, item.ID)
 }
 
 func (h *Handler) beginObject(ctx context.Context, bucketID, userID pgtype.UUID, key, contentType string) (string, int64, error) {

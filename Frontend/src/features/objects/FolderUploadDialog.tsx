@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Icon } from '../../components/ui/Icon'
-import type { Bucket, StoredObject } from '../../types/api'
+import type { Bucket, StoredObject } from '../../api/types'
 import { errorMessage, formatBytes } from '../../utils/format'
 import type { SavedMultipartUpload } from '../multipart/sessions'
 import { transferMultipartFile, type MultipartProgress } from '../multipart/transfer'

@@ -22,33 +22,35 @@ npm.cmd run lint
 
 ## Source layout
 
-The typed frontend API client in `src/services/api.ts` follows the v1 contract. It covers owner workflows and exposes public/protected bucket reads, share-link reads, version selection, and range requests. Bucket access settings include app-credential creation, permission selection, expiry, rotation, revocation, and audit history. Show generated secrets only to trusted server operators; never embed them in browser application code. See the [API contract](../docs/API_CONTRACT.md) and [integration roadmap](../docs/APP_INTEGRATION_ROADMAP.md).
+The typed frontend API client in `src/api/client.ts` follows the v1 contract. It covers owner workflows and exposes public/protected bucket reads, share-link reads, version selection, and range requests. Bucket access settings include app-credential creation, permission selection, expiry, rotation, revocation, and audit history. Show generated secrets only to trusted server operators; never embed them in browser application code. See the [API contract](../docs/API_CONTRACT.md) and [integration roadmap](../docs/APP_INTEGRATION_ROADMAP.md).
+
+The console obtains short-lived signed URLs with its owner session, then sends small direct uploads and downloads to the API without the session token. Use **Transfer URL** in the Explorer to generate and copy a temporary GET or PUT URL; object rows can prefill download key/version. Upload URLs can bind size, content type, and checksum and are single-use. External browser applications should request URLs through their own trusted backend and must not put app credentials in browser code.
 
 ```text
 src/
-├── app/              App shell and session routing
-├── assets/           Frontend images and starter assets
-├── components/
-│   ├── ui/           Shared controls and icons
-│   ├── layout/       Brand and layout elements
-│   └── storage/      Bucket display components
-├── features/
-│   ├── auth/         Registration, password/passkey sign-in, and passkey settings
-│   ├── objects/      Object, checksum, and folder upload controls
-│   ├── multipart/    Multipart transfer, resumable session storage, and upload dialog
-│   └── replication/  Planned
-├── pages/
-│   ├── Buckets/      Bucket workspace
-│   ├── Dashboard/    Planned
-│   ├── Explorer/     Bucket object explorer page
-│   ├── Uploads/      Planned
-│   ├── Nodes/        Node health, capacity, placement counts, and cluster replication health
-│   └── Monitoring/  Planned
-├── hooks/            Reserved for shared React hooks
-├── services/         Backend API client
-├── store/            Reserved for shared client state
-├── types/            API and domain types
-└── utils/            Formatting and validation helpers
+- api/                Typed API client and shared API/domain types
+- app/                App shell and session routing
+- assets/             Frontend images and static assets
+- components/
+  - layout/           Brand and layout elements
+  - ui/               Shared controls, dialogs, and icons
+- features/
+  - auth/             Registration, password/passkey sign-in, WebAuthn helpers
+  - buckets/          Bucket list and bucket create/delete controls
+  - multipart/        Multipart transfer, resumable sessions, upload dialog
+  - objects/          Object checksums and folder upload controls
+  - settings/         Bucket access, app credentials, and passkey settings
+  - replication/      Reserved for replication controls
+- pages/
+  - Buckets/          Bucket workspace
+  - Explorer/         Bucket object browser and transfer workflows
+  - Nodes/            Node health, capacity, and replication health
+  - Dashboard/        Planned
+  - Uploads/          Planned
+  - Monitoring/       Planned
+- hooks/              Reserved for shared React hooks
+- store/              Reserved for shared client state
+- utils/              Formatting and validation helpers
 ```
 
 The current console implements authentication, bucket management, direct and resumable object workflows, and storage-node health/capacity reporting. The Nodes view refreshes every 10 seconds and shows available, failed, and verification-due replicas per node alongside cluster under-replication. Replication controls, dashboards, and detailed monitoring screens remain planned.

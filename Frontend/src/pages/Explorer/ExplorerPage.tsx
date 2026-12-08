@@ -5,8 +5,8 @@ import { FolderUploadDialog } from '../../features/objects/FolderUploadDialog'
 import { MultipartUploadDialog } from '../../features/multipart/MultipartUploadDialog'
 import { multipartStorageKey, readMultipartSessions, removeMultipartSession, upsertMultipartSession, writeMultipartSessions, type SavedMultipartUpload } from '../../features/multipart/sessions'
 import { ChecksumValue } from '../../features/objects/ChecksumValue'
-import { abortMultipartUpload, ApiError, buildObjectShareUrl, createObjectShare, deleteObject, downloadObject, getObjectMetadata, getObjects, getObjectVersions, revokeObjectShares, uploadObject } from '../../services/api'
-import type { AuthSession, Bucket, ObjectPage, StoredObject } from '../../types/api'
+import { abortMultipartUpload, ApiError, buildObjectShareUrl, createObjectShare, createSignedTransferURL, deleteObject, downloadObject, getObjectMetadata, getObjects, getObjectVersions, revokeObjectShares, uploadObject } from '../../api/client'
+import type { AuthSession, Bucket, ObjectPage, StoredObject } from '../../api/types'
 import { errorMessage, expireSessionIfNeeded, formatBytes, formatDate } from '../../utils/format'
 
 const pageSize = 50
@@ -34,6 +34,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
   const [selectedObject, setSelectedObject] = useState<StoredObject | null>(null)
   const [versionsObject, setVersionsObject] = useState<StoredObject | null>(null)
   const [shareObject, setShareObject] = useState<StoredObject | null>(null)
+  const [transferDialog, setTransferDialog] = useState<{ operation: 'download' | 'upload'; key?: string; version?: number } | null>(null)
   const [objectToDelete, setObjectToDelete] = useState<StoredObject | null>(null)
   const [deleteError, setDeleteError] = useState('')
   const [deletingID, setDeletingID] = useState<string | null>(null)
@@ -185,7 +186,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
     setNotice(null)
     try {
       const filename = object.key.split('/').filter(Boolean).at(-1) || object.key || 'object-download'
-      const result = await downloadObject(session.access_token, object.id, filename, ({ loaded, total }) => {
+      const result = await downloadObject(session.access_token, bucket.id, object.key, object.version, filename, ({ loaded, total }) => {
         setDownloadProgress({ objectID: object.id, loaded, total })
       })
       const mode = result.streamedToDisk ? 'streamed to disk' : 'saved with the browser fallback'
@@ -248,6 +249,16 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
             </button>
             <button
               type="button"
+              onClick={() => setTransferDialog({ operation: 'upload' })}
+              className="inline-flex size-10 items-center justify-center rounded-xl border border-[#e0e8e2] bg-white text-[#62766b] transition hover:border-[#b8d0c1] hover:text-[#167b62] sm:w-auto sm:gap-2 sm:px-3.5 sm:text-sm sm:font-semibold"
+              title="Create a temporary transfer URL"
+              aria-label="Create a temporary transfer URL"
+            >
+              <Icon name="link" className="size-4" />
+              <span className="hidden sm:inline">Transfer URL</span>
+            </button>
+            <button
+              type="button"
               onClick={() => { setResumeUpload(undefined); setShowUpload(true) }}
               className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#167b62] px-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#116b55] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#167b62] sm:px-4"
             >
@@ -267,7 +278,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
               <div>
                 <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#81958a]">
                   <Icon name="database" className="size-3.5 text-[#39836a]" />
-                  Private bucket
+                  {bucket.access_mode} bucket
                 </div>
                 <h2 className="break-all text-2xl font-semibold tracking-[-0.04em] text-[#1e3a2e] sm:text-[30px]">{bucket.name}</h2>
                 <p className="mt-1 text-sm text-[#819087]">Browse stored files, inspect integrity metadata, and manage object versions.</p>
@@ -367,6 +378,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
                       onVersions={() => setVersionsObject(object)}
                       onShare={() => setShareObject(object)}
                       canShare={bucket.access_mode !== 'private'}
+                      onTransfer={() => setTransferDialog({ operation: 'download', key: object.key, version: object.version })}
                       onDownload={() => void handleDownload(object)}
                       onDelete={() => { setDeleteError(''); setObjectToDelete(object) }}
                     />
@@ -408,6 +420,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
       {selectedObject && <MetadataDialog token={session.access_token} object={selectedObject} onClose={() => setSelectedObject(null)} onUnauthorized={onSignOut} />}
       {versionsObject && <VersionHistoryDialog key={versionsObject.id} token={session.access_token} bucketID={bucket.id} object={versionsObject} canShare={bucket.access_mode !== 'private'} onClose={() => setVersionsObject(null)} onShare={(version) => { setVersionsObject(null); setShareObject(version) }} onUnauthorized={onSignOut} />}
       {shareObject && <ShareDialog key={shareObject.id} token={session.access_token} object={shareObject} onClose={() => setShareObject(null)} onUnauthorized={onSignOut} />}
+      {transferDialog && <SignedTransferDialog key={`${transferDialog.operation}:${transferDialog.key ?? ''}:${transferDialog.version ?? ''}`} token={session.access_token} bucket={bucket} initial={transferDialog} onClose={() => setTransferDialog(null)} onUnauthorized={onSignOut} />}
       {objectToDelete && <DeleteObjectDialog object={objectToDelete} isDeleting={deletingID === objectToDelete.id} error={deleteError} onClose={() => setObjectToDelete(null)} onDelete={() => void handleDelete()} />}
     </div>
   )
@@ -421,6 +434,7 @@ function ObjectRow({
   onVersions,
   onShare,
   canShare,
+  onTransfer,
   onDownload,
   onDelete,
 }: {
@@ -431,6 +445,7 @@ function ObjectRow({
   onVersions: () => void
   onShare: () => void
   canShare: boolean
+  onTransfer: () => void
   onDownload: () => void
   onDelete: () => void
 }) {
@@ -465,6 +480,9 @@ function ObjectRow({
         {canShare && <button type="button" onClick={onShare} className="flex size-8 items-center justify-center rounded-lg text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62]" title="Create a public read link" aria-label={`Share ${object.key}`}>
           <Icon name="share" className="size-4" />
         </button>}
+        <button type="button" onClick={onTransfer} className="flex size-8 items-center justify-center rounded-lg text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62]" title="Create a temporary download URL" aria-label={`Create temporary download URL for ${object.key}`}>
+          <Icon name="link" className="size-4" />
+        </button>
         <button type="button" onClick={onDownload} disabled={downloading} className="flex size-8 items-center justify-center rounded-lg text-[#74867b] transition hover:bg-[#eef5ef] hover:text-[#167b62] disabled:opacity-50" title={downloading ? 'Downloading object' : 'Download object'} aria-label={`Download ${object.key}`}>
           <Icon name="download" className={`size-4 ${downloading ? 'animate-bounce' : ''}`} />
         </button>
@@ -540,7 +558,7 @@ function VersionHistoryDialog({ token, bucketID, object, canShare, onClose, onSh
     setDownloadError('')
     try {
       const filename = version.key.split('/').filter(Boolean).at(-1) || version.key || 'object-download'
-      await downloadObject(token, version.id, filename, () => {})
+      await downloadObject(token, bucketID, version.key, version.version, filename, () => {})
     } catch (requestError) {
       if (requestError instanceof ApiError && requestError.status === 401) onUnauthorized()
       else setDownloadError(errorMessage(requestError))
@@ -590,6 +608,169 @@ function VersionHistoryDialog({ token, bucketID, object, canShare, onClose, onSh
         </>
       )}
 
+      <div className="mt-5 flex justify-end border-t border-[#edf1ee] pt-4">
+        <button type="button" onClick={onClose} className="h-10 rounded-lg bg-[#f1f5f2] px-4 text-sm font-semibold text-[#536a5d] hover:bg-[#e8efea]">Close</button>
+      </div>
+    </DialogFrame>
+  )
+}
+
+function SignedTransferDialog({ token, bucket, initial, onClose, onUnauthorized }: {
+  token: string
+  bucket: Bucket
+  initial: { operation: 'download' | 'upload'; key?: string; version?: number }
+  onClose: () => void
+  onUnauthorized: () => void
+}) {
+  const [operation, setOperation] = useState<'download' | 'upload'>(initial.operation)
+  const [key, setKey] = useState(initial.key ?? '')
+  const [version, setVersion] = useState(initial.version ? String(initial.version) : '')
+  const [expiresInSeconds, setExpiresInSeconds] = useState('300')
+  const [sizeBytes, setSizeBytes] = useState('')
+  const [contentType, setContentType] = useState('')
+  const [checksum, setChecksum] = useState('')
+  const [result, setResult] = useState<Awaited<ReturnType<typeof createSignedTransferURL>> | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setResult(null)
+    setCopied(false)
+    const expiry = Number(expiresInSeconds)
+    if (!Number.isInteger(expiry) || expiry < 1 || expiry > 3600) {
+      setError('Choose an expiry from 1 to 3600 seconds. The server may enforce a lower maximum.')
+      return
+    }
+    const input: { key: string; version?: number; expires_in_seconds: number; size_bytes?: number; content_type?: string; checksum_sha256?: string } = {
+      key: key.trim(),
+      expires_in_seconds: expiry,
+    }
+    if (!input.key) {
+      setError('Enter an object key.')
+      return
+    }
+    if (operation === 'download' && version.trim()) {
+      const parsedVersion = Number(version)
+      if (!Number.isSafeInteger(parsedVersion) || parsedVersion < 1) {
+        setError('Version must be a positive whole number.')
+        return
+      }
+      input.version = parsedVersion
+    }
+    if (operation === 'upload') {
+      if (sizeBytes.trim()) {
+        const parsedSize = Number(sizeBytes)
+        if (!Number.isSafeInteger(parsedSize) || parsedSize < 0) {
+          setError('Size must be a non-negative whole number of bytes.')
+          return
+        }
+        input.size_bytes = parsedSize
+      }
+      if (contentType.trim()) input.content_type = contentType.trim()
+      if (checksum.trim()) {
+        if (!/^[0-9a-f]{64}$/.test(checksum.trim())) {
+          setError('SHA-256 must be 64 lowercase hexadecimal characters.')
+          return
+        }
+        input.checksum_sha256 = checksum.trim()
+      }
+    }
+    setBusy(true)
+    try {
+      const signed = await createSignedTransferURL(token, bucket.id, operation, input)
+      setResult(signed)
+    } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 401) onUnauthorized()
+      else setError(errorMessage(requestError))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function copyURL() {
+    if (!result) return
+    try {
+      await navigator.clipboard.writeText(result.url)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1800)
+    } catch {
+      setError('Clipboard access is unavailable. Select and copy the URL from the field.')
+    }
+  }
+
+  function changeOperation(next: 'download' | 'upload') {
+    setOperation(next)
+    setResult(null)
+    setError('')
+  }
+
+  return (
+    <DialogFrame onClose={onClose} labelledBy="signed-transfer-title">
+      <div className="mb-5 flex size-11 items-center justify-center rounded-xl bg-[#e7f3ec] text-[#167b62]"><Icon name="link" className="size-5" /></div>
+      <h2 id="signed-transfer-title" className="text-xl font-semibold tracking-[-0.03em] text-[#19372b]">Temporary transfer URL</h2>
+      <p className="mt-1 text-sm text-[#7d8c84]">Create a short-lived URL for <span className="font-semibold">{bucket.name}</span>.</p>
+
+      <div className="mt-5 grid grid-cols-2 gap-2 rounded-xl bg-[#f1f5f2] p-1">
+        <button type="button" onClick={() => changeOperation('download')} aria-pressed={operation === 'download'} className={`h-9 rounded-lg text-xs font-semibold transition ${operation === 'download' ? 'bg-white text-[#167b62] shadow-sm' : 'text-[#75867d] hover:text-[#40574a]'}`}>Download (GET)</button>
+        <button type="button" onClick={() => changeOperation('upload')} aria-pressed={operation === 'upload'} className={`h-9 rounded-lg text-xs font-semibold transition ${operation === 'upload' ? 'bg-white text-[#167b62] shadow-sm' : 'text-[#75867d] hover:text-[#40574a]'}`}>Upload (PUT)</button>
+      </div>
+
+      <form onSubmit={(event) => void submit(event)} className="mt-4 space-y-3">
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-[#52665b]">Object key</span>
+          <input value={key} onChange={(event) => { setKey(event.target.value); setResult(null) }} maxLength={1024} required placeholder="reports/annual.pdf" className="h-10 w-full rounded-lg border border-[#dfe7e1] bg-white px-3 text-sm text-[#20362b] outline-none focus:border-[#69a68c]" />
+        </label>
+
+        {operation === 'download' ? (
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold text-[#52665b]">Version <span className="font-normal text-[#92a097]">(optional, latest if empty)</span></span>
+            <input type="number" min="1" step="1" value={version} onChange={(event) => { setVersion(event.target.value); setResult(null) }} placeholder="Latest" className="h-10 w-full rounded-lg border border-[#dfe7e1] bg-white px-3 text-sm text-[#20362b] outline-none focus:border-[#69a68c]" />
+          </label>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-semibold text-[#52665b]">Exact size <span className="font-normal text-[#92a097]">(optional bytes)</span></span>
+              <input type="number" min="0" step="1" value={sizeBytes} onChange={(event) => { setSizeBytes(event.target.value); setResult(null) }} placeholder="Any size up to server limit" className="h-10 w-full rounded-lg border border-[#dfe7e1] bg-white px-3 text-sm text-[#20362b] outline-none focus:border-[#69a68c]" />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-semibold text-[#52665b]">Content type <span className="font-normal text-[#92a097]">(optional)</span></span>
+              <input value={contentType} onChange={(event) => { setContentType(event.target.value); setResult(null) }} placeholder="application/pdf" className="h-10 w-full rounded-lg border border-[#dfe7e1] bg-white px-3 text-sm text-[#20362b] outline-none focus:border-[#69a68c]" />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="mb-1.5 block text-xs font-semibold text-[#52665b]">SHA-256 <span className="font-normal text-[#92a097]">(optional, 64 lowercase hex characters)</span></span>
+              <input value={checksum} onChange={(event) => { setChecksum(event.target.value); setResult(null) }} maxLength={64} spellCheck={false} placeholder="e3b0c44298fc1c149afbf4c8996fb924..." className="h-10 w-full rounded-lg border border-[#dfe7e1] bg-white px-3 font-mono text-xs text-[#20362b] outline-none focus:border-[#69a68c]" />
+            </label>
+          </div>
+        )}
+
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-[#52665b]">Expires in seconds <span className="font-normal text-[#92a097]">(server maximum may be lower)</span></span>
+          <input type="number" min="1" max="3600" step="1" value={expiresInSeconds} onChange={(event) => { setExpiresInSeconds(event.target.value); setResult(null) }} required className="h-10 w-full rounded-lg border border-[#dfe7e1] bg-white px-3 text-sm text-[#20362b] outline-none focus:border-[#69a68c]" />
+        </label>
+
+        <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-[11px] leading-5 text-amber-900">Anyone holding this URL can use it until it expires. Upload URLs work once; download URLs can be reused until expiry. Request a fresh URL after a failed upload. This is separate from persistent object share links.</p>
+        <button type="submit" disabled={busy || !key.trim()} className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#167b62] px-4 text-sm font-semibold text-white hover:bg-[#116b55] disabled:opacity-50">
+          {busy && <span className="size-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
+          {busy ? 'Creating URL…' : `Create ${operation} URL`}
+        </button>
+      </form>
+
+      {result && (
+        <div className="mt-4 rounded-xl border border-[#dce8df] bg-[#f8fbf8] p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#40574a]">{result.method} URL · expires {new Date(result.expires_at).toLocaleString()}</p>
+            <span className="rounded-full bg-[#e7f3ec] px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[#167b62]">{result.single_use ? 'One use' : 'Reusable until expiry'}</span>
+          </div>
+          <input aria-label="Signed transfer URL" readOnly value={result.url} onFocus={(event) => event.currentTarget.select()} className="mt-2 h-10 w-full rounded-lg border border-[#dce7df] bg-white px-2.5 font-mono text-[10px] text-[#40574a]" />
+          {Object.keys(result.headers).length > 0 && <p className="mt-2 break-all text-[10px] leading-4 text-[#74867b]">Required headers: {Object.entries(result.headers).map(([name, value]) => `${name}: ${value}`).join(' · ')}</p>}
+          <button type="button" onClick={() => void copyURL()} className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#e5f2ea] px-3 text-[11px] font-semibold text-[#167b62] hover:bg-[#d9ecdf]"><Icon name={copied ? 'check' : 'copy'} className="size-3.5" />{copied ? 'Copied' : 'Copy URL'}</button>
+        </div>
+      )}
+
+      {error && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs leading-5 text-rose-800">{error}</p>}
       <div className="mt-5 flex justify-end border-t border-[#edf1ee] pt-4">
         <button type="button" onClick={onClose} className="h-10 rounded-lg bg-[#f1f5f2] px-4 text-sm font-semibold text-[#536a5d] hover:bg-[#e8efea]">Close</button>
       </div>

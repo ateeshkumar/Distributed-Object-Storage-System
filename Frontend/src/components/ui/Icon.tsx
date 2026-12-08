@@ -15,6 +15,7 @@ export type IconName =
   | 'grid'
   | 'info'
   | 'lock'
+  | 'link'
   | 'logout'
   | 'mail'
   | 'plus'
@@ -91,6 +92,7 @@ const paths: Record<IconName, ReactNode> = {
       <path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2" />
     </>
   ),
+  link: <path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1M14 11a5 5 0 0 0-7.1 0l-2 2A5 5 0 0 0 12 20.1l1.1-1.1" />,
   logout: (
     <>
       <path d="M10 17l5-5-5-5m5 5H3" />
