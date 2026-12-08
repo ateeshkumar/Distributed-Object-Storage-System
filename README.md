@@ -2,7 +2,7 @@
 
 ObjectStore is a learning project for building an S3-inspired distributed object storage system. It has a React + TypeScript storage console styled with Tailwind CSS and a Go REST API backed by PostgreSQL, with separate local-disk storage nodes for replicated object chunks.
 
-> **Current status:** The backend includes registration/login, owner-scoped buckets, one-bucket app credentials with action checks, expiry/revocation/rotation/audit/limits, short-lived signed download and one-use upload URLs, versioned objects, streamed uploads/downloads, byte ranges, resumable multipart uploads, SHA-256 chunk validation, authenticated storage-node heartbeats, capacity-aware replica placement, background repair, and metrics. The Tailwind frontend supports bucket and app-credential management, object browsing, folder upload with preserved relative paths, node health/capacity/placement reporting, binary and resumable multipart uploads, downloads, metadata, checksums, prefix filtering, and deletion. The Compose stack runs PostgreSQL, the API, and three storage nodes.
+> **Current status:** The backend includes registration/login, owner-scoped buckets, one-bucket app credentials with action checks, expiry/revocation/rotation/audit/limits, short-lived signed download and one-use upload URLs, versioned objects, streamed uploads/downloads, byte ranges, resumable multipart uploads, SHA-256 chunk validation, authenticated storage-node heartbeats, capacity-aware replica placement, background repair, and metrics. The Tailwind frontend supports bucket and app-credential management, object browsing, folder upload with preserved relative paths, node health/capacity/placement reporting, binary and resumable multipart uploads, downloads, metadata, checksums, prefix filtering, and deletion. The published-image Compose stack starts the frontend, API, PostgreSQL, and three storage nodes.
 
 ## Project layout
 
@@ -10,13 +10,16 @@ ObjectStore is a learning project for building an S3-inspired distributed object
 .
 ├── Backend/       Go API, PostgreSQL metadata, migrations, and storage services
 ├── Frontend/      React + TypeScript + Vite console styled with Tailwind CSS
-├── docker-compose.yml  Full local stack (API, PostgreSQL, three storage nodes)
-├── docs/               API contract, developer integration guide, operations, and roadmap
+├── docker-compose.yml  Source-build stack for local development
+├── docker-compose.images.yml  Pull-only stack for the frontend and backend
+├── .github/workflows/publish-containers.yml  Multi-platform GHCR publishing
+├── LICENSE  MIT open-source license
+├── docs/               API contract, developer and container guides, operations, and roadmap
 ├── CHAT_HISTORY.md     Portable conversation and implementation handoff
 └── Distributed_Object_Storage_Project_Roadmap.docx
 ```
 
-The backend API and storage-node executable are built from [Backend/Dockerfile](Backend/Dockerfile); [Backend/README.md](Backend/README.md) documents backend configuration and routes. The frontend follows the roadmap's `app`, `components`, `features`, `pages`, `hooks`, `services`, `store`, `types`, and `utils` structure. Its active screens are in `features/auth`, `pages/Buckets`, `pages/Explorer`, and `pages/Nodes`. See [Frontend/README.md](Frontend/README.md) for the source map. `CHAT_HISTORY.md` records implementation decisions and remaining work for future sessions.
+The backend API and storage-node executable are built from [Backend/Dockerfile](Backend/Dockerfile); the frontend image builds the React app and serves it through unprivileged Nginx. The [container workflow](.github/workflows/publish-containers.yml) publishes multi-platform images to GHCR. See [Container Deployment](docs/CONTAINER_DEPLOYMENT.md) for the no-clone setup, [Backend/README.md](Backend/README.md) for backend configuration and routes, and [Frontend/README.md](Frontend/README.md) for the frontend source map. `CHAT_HISTORY.md` records implementation decisions and handoff notes.
 
 For external application integrations, start with the [Developer Integration Guide](docs/DEVELOPER_INTEGRATION_GUIDE.md), then use the [v1 API contract](docs/API_CONTRACT.md) as the exact endpoint reference and the [integration roadmap](docs/APP_INTEGRATION_ROADMAP.md) for future work. Trusted backend app credentials and short-lived signed download/upload URLs are available; SDKs and signed multipart transfers remain future work. The API is S3-inspired and does not implement the AWS S3 protocol.
 
@@ -26,7 +29,11 @@ For external application integrations, start with the [Developer Integration Gui
 - Docker with Docker Compose
 - Node.js and npm (for the frontend)
 
-## Run the full stack with Docker Compose
+## Run published images without cloning
+
+Download the small deployment files and start the published stack; no source checkout or local build is required. Follow [Container Deployment](docs/CONTAINER_DEPLOYMENT.md) for the Windows, Linux, and macOS commands, secret configuration, public deployment, updates, and persistence details. The GHCR images become anonymously pullable after the first successful publish and one-time public visibility setup.
+
+## Build the full stack from source with Docker Compose
 
 Install Docker Desktop with Compose, then run this from the project root:
 
@@ -35,7 +42,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Compose builds both Go executables, starts PostgreSQL, waits for database readiness, starts the API, then starts three storage nodes. The API applies embedded migrations at startup. After the containers become healthy, the API is at `http://localhost:28080`; the frontend development server can use it through the `/api` Vite proxy. For the single-node object-storage mode, see [Backend/README.md](Backend/README.md) for the `REPLICATION_FACTOR=1` Compose command.
+The source Compose file builds both Go executables, starts PostgreSQL, waits for database readiness, starts the API, then starts three storage nodes. The API applies embedded migrations at startup. After the containers become healthy, the API is at `http://localhost:28080`; run the Vite frontend separately for source development. For the single-node object-storage mode, see [Backend/README.md](Backend/README.md) for the `REPLICATION_FACTOR=1` Compose command.
 
 The default database password and signing tokens are for local development only. To override them, copy `.env.example` to `.env` and change the values before starting. PostgreSQL is published only on `127.0.0.1:5433` and the API only on `127.0.0.1:28080` by default; change `POSTGRES_PORT` or `API_PORT` if those host ports are occupied. The frontend Vite proxy reads `API_PORT` from the root `.env` file. The API connects to PostgreSQL over the Compose network on port `5432`, and storage-node ports are internal to that network. Passkeys default to the local Vite origin `http://localhost:5173` with relying-party ID `localhost`; set `WEBAUTHN_ORIGIN` and `WEBAUTHN_RP_ID` to your deployed HTTPS frontend origin and host when deploying. See [docs/OPERATIONS.md](docs/OPERATIONS.md) for deployment and backup guidance.
 

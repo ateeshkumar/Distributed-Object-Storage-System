@@ -1,0 +1,134 @@
+name: objectstore
+
+x-storage-node: &storage-node
+  image: ghcr.io/ateeshkumar/distributed-object-storage-system-storage-node:${OBJECTSTORE_VERSION:-latest}
+  restart: unless-stopped
+  init: true
+  security_opt:
+    - no-new-privileges:true
+  environment: &storage-node-env
+    LISTEN_ADDR: ":9090"
+    DATA_DIR: /data
+    NODE_CAPACITY_BYTES: ${NODE_CAPACITY_BYTES:-107374182400}
+    MAX_CHUNK_BYTES: ${MAX_PART_BYTES:-67108864}
+    API_HEARTBEAT_URL: http://api:8080/internal/v1/nodes/heartbeat
+    HEARTBEAT_INTERVAL_SECONDS: "10"
+    INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in .env}
+  depends_on:
+    api:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9090/healthz"]
+    interval: 10s
+    timeout: 4s
+    retries: 5
+    start_period: 5s
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: objectstore
+      POSTGRES_USER: objectstore
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - objectstore-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U objectstore -d objectstore"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 5s
+
+  api:
+    image: ghcr.io/ateeshkumar/distributed-object-storage-system-api:${OBJECTSTORE_VERSION:-latest}
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgres://objectstore:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/objectstore?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
+      WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-http://localhost:3000}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in .env}
+      STORAGE_TEMP_DIR: /tmp/objectstore
+      MAX_OBJECT_BYTES: ${MAX_OBJECT_BYTES:-10737418240}
+      MAX_PART_BYTES: ${MAX_PART_BYTES:-67108864}
+      CHUNK_BYTES: ${CHUNK_BYTES:-8388608}
+      REPLICATION_FACTOR: ${REPLICATION_FACTOR:-2}
+      APP_CREDENTIAL_MAX_ACTIVE_PER_BUCKET: ${APP_CREDENTIAL_MAX_ACTIVE_PER_BUCKET:-10}
+      APP_CREDENTIAL_REQUESTS_PER_MINUTE: ${APP_CREDENTIAL_REQUESTS_PER_MINUTE:-120}
+      TRANSFER_SIGNING_SECRET: ${TRANSFER_SIGNING_SECRET:?Set TRANSFER_SIGNING_SECRET in .env}
+      SIGNED_TRANSFER_MAX_TTL_SECONDS: ${SIGNED_TRANSFER_MAX_TTL_SECONDS:-900}
+      PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-http://localhost:3000}
+    ports:
+      - "${API_HOST_BIND:-127.0.0.1}:${API_PORT:-28080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/v1/ready"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+      start_period: 10s
+
+  frontend:
+    image: ghcr.io/ateeshkumar/distributed-object-storage-system-frontend:${OBJECTSTORE_VERSION:-latest}
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${FRONTEND_HOST_BIND:-127.0.0.1}:${FRONTEND_PORT:-3000}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+      start_period: 5s
+
+  storage-node-1:
+    <<: *storage-node
+    hostname: storage-node-1
+    environment:
+      <<: *storage-node-env
+      NODE_ID: 115e2ba4-61b2-4ba9-8ce6-9d94922c0001
+      NODE_NAME: storage-node-1
+      NODE_URL: http://storage-node-1:9090
+    volumes:
+      - objectstore-node-1-data:/data
+
+  storage-node-2:
+    <<: *storage-node
+    hostname: storage-node-2
+    environment:
+      <<: *storage-node-env
+      NODE_ID: 115e2ba4-61b2-4ba9-8ce6-9d94922c0002
+      NODE_NAME: storage-node-2
+      NODE_URL: http://storage-node-2:9090
+    volumes:
+      - objectstore-node-2-data:/data
+
+  storage-node-3:
+    <<: *storage-node
+    hostname: storage-node-3
+    environment:
+      <<: *storage-node-env
+      NODE_ID: 115e2ba4-61b2-4ba9-8ce6-9d94922c0003
+      NODE_NAME: storage-node-3
+      NODE_URL: http://storage-node-3:9090
+    volumes:
+      - objectstore-node-3-data:/data
+
+volumes:
+  objectstore-postgres-data:
+  objectstore-node-1-data:
+  objectstore-node-2-data:
+  objectstore-node-3-data:

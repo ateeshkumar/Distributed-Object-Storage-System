@@ -386,3 +386,13 @@ The user requested a user-facing document that explains how application develope
 - Clarified that app credentials stay on trusted servers, are bucket-scoped without key-prefix restrictions, and multipart part URLs are not currently signed.
 - Linked the guide from the root, backend, and frontend READMEs alongside the detailed API contract.
 - Documentation-only update; no build or tests were run.
+
+## Pull-only Docker deployment (2026-12-08)
+
+The user requested a fully Docker-based, open-source deployment that can start from pulled images without cloning or building the project. The user selected the MIT License.
+
+- Added a multi-stage frontend image that builds the Vite/Tailwind app and serves it through unprivileged Nginx. Nginx proxies /api/ to the Go API, streams request/response bodies, and caches/compresses static assets.
+- Added docker-compose.images.yml for pulling the frontend, API, storage-node, and PostgreSQL images, with health checks, loopback-only host ports by default, and persistent database/object volumes. Kept docker-compose.yml as the source-build developer stack.
+- Added a GitHub Actions workflow to publish amd64/arm64 GHCR images on main and v* tags, with BuildKit cache, provenance, and SBOM metadata.
+- Added .env.docker.example, docs/CONTAINER_DEPLOYMENT.md, Docker build ignores, and an MIT LICENSE; linked the no-clone flow from the root and component READMEs.
+- The GHCR workflow has not been run from GitHub in this workspace. The repository maintainer must push the workflow and make each newly created GHCR package public before anonymous pulls can work. No image build or tests were run locally.

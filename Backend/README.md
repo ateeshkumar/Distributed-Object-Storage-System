@@ -14,7 +14,7 @@ docker compose ps
 docker compose logs -f api
 ```
 
-The root Compose file starts PostgreSQL, the API, and three storage nodes. The API waits for PostgreSQL, applies embedded versioned migrations, and then reports healthy. Storage nodes register through authenticated heartbeats. The API is available at `http://localhost:28080` on the host and listens on port `8080` inside the Compose network.
+The source-build root Compose file starts PostgreSQL, the API, and three storage nodes. The API waits for PostgreSQL, applies embedded versioned migrations, and then reports healthy. Storage nodes register through authenticated heartbeats. The API is available at `http://localhost:28080` on the host and listens on port `8080` inside the Compose network. For the complete frontend and backend stack from published images without cloning source, see [Container Deployment](../docs/CONTAINER_DEPLOYMENT.md).
 
 ### Run with one storage node
 
