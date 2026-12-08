@@ -368,3 +368,21 @@ The user reported that the API image failed during the Go compile step.
 - Reproduced the compiler error locally: `net/url.URL` does not provide `Clone`, but signed-transfer request-log redaction called `r.URL.Clone()` in two middleware paths.
 - Copy the URL struct before changing its path so the original request URL remains untouched, and apply the same copy when restoring the route before handler matching.
 - The local API `go build` and `docker compose build api` both completed successfully. Docker Desktop required a temporary `DOCKER_CONFIG` because its default config path was inaccessible to the workspace.
+
+## Bucket detail pages, settings, and folder navigation (2026-12-08)
+
+The user asked for buckets to open as dedicated pages, with bucket-specific access policy settings and folder creation in an S3-style console.
+
+- Added browser routes for bucket objects (`/buckets/{bucket-id}`) and settings (`/buckets/{bucket-id}/settings`) with history navigation. The Explorer now renders as page content rather than a full-screen popup.
+- Added a bucket Settings tab with bucket ID, creation date, quota, access policy/origins, protected read tokens, app credentials, and a delete action.
+- Added create-folder controls, folder marker objects, folder rows and breadcrumbs, navigation into nested key prefixes, empty-folder marker deletion, and current-folder defaults for file and folder uploads.
+- Updated the frontend README with the new routes and folder behavior. No build or tests were run.
+
+## Developer API integration guide (2026-12-08)
+
+The user requested a user-facing document that explains how application developers integrate frontend and backend code with ObjectStore APIs and construct URLs.
+
+- Added `docs/DEVELOPER_INTEGRATION_GUIDE.md` with credential choices, exact URL construction, backend app-credential examples, browser signed upload/download flows, CORS, public/protected/share reads, pagination, versions, checksums, ranges, multipart constraints, errors, and project contribution conventions.
+- Clarified that app credentials stay on trusted servers, are bucket-scoped without key-prefix restrictions, and multipart part URLs are not currently signed.
+- Linked the guide from the root, backend, and frontend READMEs alongside the detailed API contract.
+- Documentation-only update; no build or tests were run.

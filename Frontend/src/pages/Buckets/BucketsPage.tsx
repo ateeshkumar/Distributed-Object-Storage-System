@@ -3,16 +3,23 @@ import { ApiError, checkReadiness, createBucket, deleteBucket, getBuckets } from
 import type { AuthSession, Bucket } from '../../api/types'
 import { Icon } from '../../components/ui/Icon'
 import { PasskeySettings } from '../../features/settings/PasskeySettings'
-import { BucketAccessDialog } from '../../features/settings/BucketAccessDialog'
-import ExplorerPage from '../Explorer/ExplorerPage'
 import NodesPage from '../Nodes/NodesPage'
 import { Brand } from '../../components/layout/Brand'
 import { BucketLoading, BucketRow, EmptyBuckets, StatCard } from '../../features/buckets/components/BucketList'
 import { CreateBucketDialog, DeleteBucketDialog } from '../../features/buckets/components/BucketDialogs'
+import BucketDetailPage from './BucketDetailPage'
 import { connectionLabel, errorMessage, expireSessionIfNeeded, formatBytes } from '../../utils/format'
 import type { ConnectionState } from '../../utils/format'
 
 type Notice = { tone: 'success' | 'error'; message: string } | null
+type BucketTab = 'objects' | 'settings'
+type BucketRoute = { bucketID: string | null; tab: BucketTab }
+
+function readBucketRoute(): BucketRoute {
+  const segments = window.location.pathname.split('/').filter(Boolean)
+  if (segments[0] !== 'buckets' || !segments[1]) return { bucketID: null, tab: 'objects' }
+  return { bucketID: decodeURIComponent(segments[1]), tab: segments[2] === 'settings' ? 'settings' : 'objects' }
+}
 
 interface BucketsPageProps {
   session: AuthSession
@@ -21,18 +28,46 @@ interface BucketsPageProps {
 
 function BucketsPage({ session, onSignOut }: BucketsPageProps) {
   const [buckets, setBuckets] = useState<Bucket[]>([])
-  const [isLoading, setIsLoading] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
   const [connection, setConnection] = useState<ConnectionState>('checking')
   const [notice, setNotice] = useState<Notice>(null)
   const [search, setSearch] = useState('')
   const [showCreate, setShowCreate] = useState(false)
   const [bucketToDelete, setBucketToDelete] = useState<Bucket | null>(null)
-  const [bucketForAccess, setBucketForAccess] = useState<Bucket | null>(null)
   const [showPasskeys, setShowPasskeys] = useState(false)
   const [showNodes, setShowNodes] = useState(false)
-  const [selectedBucket, setSelectedBucket] = useState<Bucket | null>(null)
+  const [route, setRoute] = useState<BucketRoute>(readBucketRoute)
 
   const token = session.access_token
+
+  useEffect(() => {
+    function syncRoute() {
+      setRoute(readBucketRoute())
+    }
+    window.addEventListener('popstate', syncRoute)
+    return () => window.removeEventListener('popstate', syncRoute)
+  }, [])
+
+  function navigate(path: string, nextRoute: BucketRoute) {
+    window.history.pushState({}, '', path)
+    setRoute(nextRoute)
+  }
+
+  function openBucket(bucket: Bucket, tab: BucketTab = 'objects') {
+    const id = encodeURIComponent(bucket.id)
+    navigate(`/buckets/${id}${tab === 'settings' ? '/settings' : ''}`, { bucketID: bucket.id, tab })
+  }
+
+  function openBucketTab(tab: BucketTab) {
+    if (!route.bucketID) return
+    const id = encodeURIComponent(route.bucketID)
+    navigate(`/buckets/${id}${tab === 'settings' ? '/settings' : ''}`, { bucketID: route.bucketID, tab })
+  }
+
+  function returnToBuckets() {
+    window.history.replaceState({}, '', '/buckets')
+    setRoute({ bucketID: null, tab: 'objects' })
+  }
 
   useEffect(() => {
     let active = true
@@ -110,7 +145,34 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
 
   function handleBucketAccessUpdated(updated: Bucket) {
     setBuckets((current) => current.map((item) => item.id === updated.id ? updated : item))
-    setBucketForAccess(updated)
+  }
+
+  const selectedBucket = route.bucketID ? buckets.find((bucket) => bucket.id === route.bucketID) : null
+
+  if (route.bucketID) {
+    if (selectedBucket) {
+      return (
+        <BucketDetailPage
+          bucket={selectedBucket}
+          session={session}
+          activeTab={route.tab}
+          onTabChange={openBucketTab}
+          onBack={returnToBuckets}
+          onSignOut={onSignOut}
+          onBucketUpdated={handleBucketAccessUpdated}
+          onDeleteBucket={handleDeleteBucket}
+          onDeleted={returnToBuckets}
+        />
+      )
+    }
+
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#f4f7f5] px-5 text-center">
+        <Brand compact />
+        <p className="mt-8 text-sm text-[#718078]">{isLoading ? 'Loading bucket...' : 'This bucket could not be found in your workspace.'}</p>
+        {!isLoading && <button type="button" onClick={returnToBuckets} className="mt-4 rounded-lg bg-[#e5f2ea] px-4 py-2.5 text-sm font-semibold text-[#167b62]">Back to buckets</button>}
+      </div>
+    )
   }
 
   return (
@@ -330,7 +392,7 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
               ) : filteredBuckets.length > 0 ? (
                 <div className="divide-y divide-[#edf1ee]">
                   {filteredBuckets.map((bucket) => (
-                    <BucketRow key={bucket.id} bucket={bucket} onDelete={() => setBucketToDelete(bucket)} onOpen={() => setSelectedBucket(bucket)} onAccess={() => setBucketForAccess(bucket)} />
+                    <BucketRow key={bucket.id} bucket={bucket} onDelete={() => setBucketToDelete(bucket)} onOpen={() => openBucket(bucket)} onAccess={() => openBucket(bucket, 'settings')} />
                   ))}
                 </div>
               ) : search ? (
@@ -357,7 +419,6 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
       </main>
 
       {showCreate && <CreateBucketDialog onClose={() => setShowCreate(false)} onCreate={handleCreateBucket} />}
-      {bucketForAccess && <BucketAccessDialog key={bucketForAccess.id} token={token} bucket={bucketForAccess} onClose={() => setBucketForAccess(null)} onUpdated={handleBucketAccessUpdated} onSignOut={onSignOut} />}
       {bucketToDelete && (
         <DeleteBucketDialog
           bucket={bucketToDelete}
@@ -367,7 +428,6 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
       )}
       {showPasskeys && <PasskeySettings token={token} onClose={() => setShowPasskeys(false)} />}
       {showNodes && <NodesPage token={token} onClose={() => setShowNodes(false)} onSignOut={onSignOut} />}
-      {selectedBucket && <ExplorerPage bucket={selectedBucket} session={session} onClose={() => setSelectedBucket(null)} onSignOut={onSignOut} />}
     </div>
   )
 }

@@ -163,7 +163,7 @@ export function AppCredentialsPanel({ token, bucket, onSignOut }: AppCredentials
   }
 
   return (
-    <section className="mt-5 border-t border-[#edf1ee] pt-4">
+    <section className="rounded-2xl border border-[#e2eae4] bg-white p-5 shadow-[0_8px_28px_rgba(26,53,42,0.025)] sm:p-6">
       <div className="flex items-start gap-3">
         <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#e7f3ec] text-[#167b62]"><Icon name="shield" className="size-4" /></div>
         <div>

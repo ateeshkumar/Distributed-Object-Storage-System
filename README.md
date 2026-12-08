@@ -11,14 +11,14 @@ ObjectStore is a learning project for building an S3-inspired distributed object
 ├── Backend/       Go API, PostgreSQL metadata, migrations, and storage services
 ├── Frontend/      React + TypeScript + Vite console styled with Tailwind CSS
 ├── docker-compose.yml  Full local stack (API, PostgreSQL, three storage nodes)
-├── docs/               API contract, operations, performance, and external app integration plan
+├── docs/               API contract, developer integration guide, operations, and roadmap
 ├── CHAT_HISTORY.md     Portable conversation and implementation handoff
 └── Distributed_Object_Storage_Project_Roadmap.docx
 ```
 
 The backend API and storage-node executable are built from [Backend/Dockerfile](Backend/Dockerfile); [Backend/README.md](Backend/README.md) documents backend configuration and routes. The frontend follows the roadmap's `app`, `components`, `features`, `pages`, `hooks`, `services`, `store`, `types`, and `utils` structure. Its active screens are in `features/auth`, `pages/Buckets`, `pages/Explorer`, and `pages/Nodes`. See [Frontend/README.md](Frontend/README.md) for the source map. `CHAT_HISTORY.md` records implementation decisions and remaining work for future sessions.
 
-For external application integrations, see the [v1 API contract](docs/API_CONTRACT.md) and [integration roadmap](docs/APP_INTEGRATION_ROADMAP.md). Trusted backend app credentials and short-lived signed download/upload URLs are available; SDKs and signed multipart transfers remain future work. The API is S3-inspired and does not implement the AWS S3 protocol.
+For external application integrations, start with the [Developer Integration Guide](docs/DEVELOPER_INTEGRATION_GUIDE.md), then use the [v1 API contract](docs/API_CONTRACT.md) as the exact endpoint reference and the [integration roadmap](docs/APP_INTEGRATION_ROADMAP.md) for future work. Trusted backend app credentials and short-lived signed download/upload URLs are available; SDKs and signed multipart transfers remain future work. The API is S3-inspired and does not implement the AWS S3 protocol.
 
 ## Prerequisites
 

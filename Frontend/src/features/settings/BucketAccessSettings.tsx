@@ -2,12 +2,11 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, createBucketAccessToken, revokeBucketAccessTokens, updateBucketAccess } from '../../api/client'
 import type { Bucket } from '../../api/types'
-import { DialogShell } from '../../components/ui/DialogShell'
 import { Icon } from '../../components/ui/Icon'
 import { AppCredentialsPanel } from './AppCredentialsPanel'
 import { errorMessage } from '../../utils/format'
 
-export function BucketAccessDialog({ token, bucket, onClose, onUpdated, onSignOut }: { token: string; bucket: Bucket; onClose: () => void; onUpdated: (bucket: Bucket) => void; onSignOut: () => void }) {
+export function BucketAccessSettings({ token, bucket, onUpdated, onSignOut }: { token: string; bucket: Bucket; onUpdated: (bucket: Bucket) => void; onSignOut: () => void }) {
   const [accessMode, setAccessMode] = useState<Bucket['access_mode']>(bucket.access_mode)
   const [originsText, setOriginsText] = useState(bucket.allowed_origins.join('\n'))
   const [saving, setSaving] = useState(false)
@@ -88,13 +87,17 @@ export function BucketAccessDialog({ token, bucket, onClose, onUpdated, onSignOu
   }
 
   return (
-    <DialogShell onClose={onClose} labelledBy="bucket-access-title">
-      <div className="mb-5 flex size-11 items-center justify-center rounded-xl bg-[#e7f3ec] text-[#167b62]"><Icon name="shield" className="size-5" /></div>
-      <h2 id="bucket-access-title" className="break-all text-xl font-semibold tracking-[-0.03em] text-[#19372b]">Bucket access</h2>
-      <p className="mt-1 text-sm text-[#7d8c84]">{bucket.name}</p>
-      <p className="mt-2 text-xs leading-5 text-[#87958d]">Choose who can read this bucket, which websites may use browser access, and which trusted backend services have credentials.</p>
+    <div className="space-y-5">
+      <section className="rounded-2xl border border-[#e2eae4] bg-white p-5 shadow-[0_8px_28px_rgba(26,53,42,0.025)] sm:p-6">
+        <div className="flex items-start gap-3">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#e7f3ec] text-[#167b62]"><Icon name="shield" className="size-5" /></div>
+          <div>
+            <h2 className="text-base font-semibold text-[#2e4639]">Access policy</h2>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-[#87958d]">Choose who can read this bucket, which websites may use browser access, and which trusted backend services have credentials.</p>
+          </div>
+        </div>
 
-      <form className="mt-5 space-y-4" onSubmit={savePolicy}>
+      <form className="mt-6 grid gap-4 md:grid-cols-2" onSubmit={savePolicy}>
         <label className="block">
           <span className="mb-2 block text-xs font-semibold text-[#475b50]">Access mode</span>
           <select value={accessMode} onChange={(event) => setAccessMode(event.target.value as Bucket['access_mode'])} className="h-11 w-full rounded-lg border border-[#dfe7e1] bg-white px-3 text-sm text-[#20362b] outline-none focus:border-[#69a68c]">
@@ -104,26 +107,26 @@ export function BucketAccessDialog({ token, bucket, onClose, onUpdated, onSignOu
           </select>
         </label>
 
-        <label className="block">
+        <label className="block md:col-span-2">
           <span className="mb-2 block text-xs font-semibold text-[#475b50]">Allowed website origins <span className="font-normal text-[#98a39d]">(optional, one per line)</span></span>
           <textarea value={originsText} onChange={(event) => setOriginsText(event.target.value)} rows={3} placeholder={'https://app.example.com\nhttp://localhost:5173'} className="w-full resize-y rounded-lg border border-[#dfe7e1] px-3 py-2.5 font-mono text-xs text-[#20362b] outline-none placeholder:text-[#aab5ae] focus:border-[#69a68c]" />
           <span className="mt-1 block text-[10px] leading-4 text-[#97a39d]">Enter exact origins only, including scheme and port when needed. No paths or wildcards.</span>
         </label>
 
-        <div className={`rounded-lg px-3 py-2.5 text-xs leading-5 ${accessMode === 'public' ? 'bg-amber-50 text-amber-900' : accessMode === 'protected' ? 'bg-blue-50 text-blue-900' : 'bg-[#f3f7f4] text-[#60766a]'}`}>
+        <div className={`rounded-lg px-3 py-2.5 text-xs leading-5 md:col-span-2 ${accessMode === 'public' ? 'bg-amber-50 text-amber-900' : accessMode === 'protected' ? 'bg-blue-50 text-blue-900' : 'bg-[#f3f7f4] text-[#60766a]'}`}>
           {accessMode === 'public' ? 'Anyone can list keys and read all available versions. CORS limits browsers, but does not stop curl or other servers.' : accessMode === 'protected' ? 'Reads require the X-Bucket-Token header. An origin list additionally restricts browser requests; the token is the actual access credential.' : 'Bucket-wide public reads are disabled. Saving Private also revokes all existing object share links and bucket tokens.'}
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-4">
-          <button type="button" onClick={onClose} className="h-10 rounded-lg px-4 text-sm font-semibold text-[#697a71] transition hover:bg-[#f1f5f2]">Close</button>
+        <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-4 md:col-span-2">
           <button type="submit" disabled={saving} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#167b62] px-4 text-sm font-semibold text-white transition hover:bg-[#116b55] disabled:opacity-50">{saving ? 'Saving…' : 'Save access'}</button>
         </div>
       </form>
+      </section>
 
       {bucket.access_mode === 'protected' && accessMode === 'protected' && (
-        <section className="mt-5 border-t border-[#edf1ee] pt-4">
-          <h3 className="text-xs font-semibold text-[#475b50]">Read token</h3>
-          <p className="mt-1 text-[11px] leading-5 text-[#87958d]">Tokens expire after 30 days. Copy the token now; the full value is only shown once.</p>
+        <section className="rounded-2xl border border-[#e2eae4] bg-white p-5 sm:p-6">
+          <h2 className="text-sm font-semibold text-[#314a3b]">Protected read tokens</h2>
+          <p className="mt-1 text-xs leading-5 text-[#87958d]">Tokens expire after 30 days. Copy a new token now; the full value is only shown once.</p>
           {accessToken && (
             <div className="mt-3">
               <input aria-label="New bucket read token" readOnly value={accessToken} onFocus={(event) => event.currentTarget.select()} className="h-10 w-full rounded-lg border border-[#dce7df] bg-[#fbfdfb] px-3 font-mono text-[11px] text-[#40574a]" />
@@ -143,9 +146,9 @@ export function BucketAccessDialog({ token, bucket, onClose, onUpdated, onSignOu
 
       <AppCredentialsPanel token={token} bucket={bucket} onSignOut={onSignOut} />
 
-      {notice && <p role="status" className="mt-3 text-xs text-emerald-700">{notice}</p>}
-      {error && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs leading-5 text-rose-800">{error}</p>}
-    </DialogShell>
+      {notice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">{notice}</p>}
+      {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs leading-5 text-rose-800">{error}</p>}
+    </div>
   )
 }
 

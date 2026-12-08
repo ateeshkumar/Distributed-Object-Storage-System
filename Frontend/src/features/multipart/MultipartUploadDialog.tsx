@@ -11,6 +11,7 @@ const multipartThreshold = 16 * 1024 * 1024
 interface MultipartUploadDialogProps {
   token: string
   bucket: Bucket
+  initialKeyPrefix?: string
   existingSession?: SavedMultipartUpload
   onDirectUpload: (file: File, key: string, signal: AbortSignal) => Promise<StoredObject>
   onSession: (session: SavedMultipartUpload) => void
@@ -20,9 +21,9 @@ interface MultipartUploadDialogProps {
   onClose: () => void
 }
 
-export function MultipartUploadDialog({ token, bucket, existingSession, onDirectUpload, onSession, onAbortSession, onComplete, onFailure, onClose }: MultipartUploadDialogProps) {
+export function MultipartUploadDialog({ token, bucket, initialKeyPrefix = '', existingSession, onDirectUpload, onSession, onAbortSession, onComplete, onFailure, onClose }: MultipartUploadDialogProps) {
   const [file, setFile] = useState<File | null>(null)
-  const [key, setKey] = useState(existingSession?.key ?? '')
+  const [key, setKey] = useState(existingSession?.key ?? initialKeyPrefix)
   const [useMultipart, setUseMultipart] = useState(Boolean(existingSession))
   const [activeSession, setActiveSession] = useState(existingSession)
   const [progress, setProgress] = useState<MultipartProgress | null>(null)
@@ -36,7 +37,7 @@ export function MultipartUploadDialog({ token, bucket, existingSession, onDirect
   function selectFile(nextFile: File | undefined) {
     if (!nextFile) return
     setFile(nextFile)
-    if (!session) setKey(nextFile.name)
+    if (!session) setKey(`${initialKeyPrefix}${nextFile.name}`)
     setUseMultipart(Boolean(session) || nextFile.size >= multipartThreshold)
     setError('')
   }

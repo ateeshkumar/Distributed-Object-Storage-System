@@ -11,6 +11,7 @@ const multipartThreshold = 16 * 1024 * 1024
 interface FolderUploadDialogProps {
   token: string
   bucket: Bucket
+  initialPrefix?: string
   savedSessions: SavedMultipartUpload[]
   onDirectUpload: (file: File, key: string, signal: AbortSignal) => Promise<StoredObject>
   onSession: (session: SavedMultipartUpload) => void
@@ -25,11 +26,11 @@ interface FolderFile {
   relativePath: string
 }
 
-export function FolderUploadDialog({ token, bucket, savedSessions, onDirectUpload, onSession, onMultipartComplete, onFailure, onFinished, onClose }: FolderUploadDialogProps) {
+export function FolderUploadDialog({ token, bucket, initialPrefix = '', savedSessions, onDirectUpload, onSession, onMultipartComplete, onFailure, onFinished, onClose }: FolderUploadDialogProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const controllerRef = useRef<AbortController | null>(null)
   const [files, setFiles] = useState<FolderFile[]>([])
-  const [prefix, setPrefix] = useState('')
+  const [prefix, setPrefix] = useState(initialPrefix)
   const [nextIndex, setNextIndex] = useState(0)
   const [uploadedCount, setUploadedCount] = useState(0)
   const [isUploading, setIsUploading] = useState(false)
@@ -53,7 +54,7 @@ export function FolderUploadDialog({ token, bucket, savedSessions, onDirectUploa
       .map((file) => ({ file, relativePath: file.webkitRelativePath || file.name }))
       .sort((left, right) => left.relativePath.localeCompare(right.relativePath))
     setFiles(nextFiles)
-    setPrefix('')
+    setPrefix(initialPrefix)
     setNextIndex(0)
     setUploadedCount(0)
     setProgress(null)

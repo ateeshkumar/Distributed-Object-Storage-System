@@ -2,7 +2,7 @@
 
 The backend is a Go API plus a separate storage-node executable. PostgreSQL stores ownership, bucket/object/version metadata, upload sessions, chunk manifests, node heartbeats, and replica state. Storage nodes keep the chunk bytes on persistent local-disk volumes.
 
-The stable integration route behavior, access models, pagination, versions, checksums, ranges, multipart lifecycle, limits, and error responses are documented in [the v1 API contract](../docs/API_CONTRACT.md). Handlers use typed DTOs for paginated object and multipart responses. Trusted backend app credentials are owner-managed, limited to one bucket and selected actions, and enforced on object and multipart routes.
+The stable integration route behavior, access models, pagination, versions, checksums, ranges, multipart lifecycle, limits, and error responses are documented in [the v1 API contract](../docs/API_CONTRACT.md). For frontend/backend examples and URL construction, see the [Developer Integration Guide](../docs/DEVELOPER_INTEGRATION_GUIDE.md). Handlers use typed DTOs for paginated object and multipart responses. Trusted backend app credentials are owner-managed, limited to one bucket and selected actions, and enforced on object and multipart routes.
 
 ## Run the complete local stack
 

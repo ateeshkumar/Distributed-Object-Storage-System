@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Icon } from '../../components/ui/Icon'
 import { FolderUploadDialog } from '../../features/objects/FolderUploadDialog'
+import { CreateFolderDialog } from '../../features/objects/CreateFolderDialog'
 import { MultipartUploadDialog } from '../../features/multipart/MultipartUploadDialog'
 import { multipartStorageKey, readMultipartSessions, removeMultipartSession, upsertMultipartSession, writeMultipartSessions, type SavedMultipartUpload } from '../../features/multipart/sessions'
 import { ChecksumValue } from '../../features/objects/ChecksumValue'
@@ -27,10 +28,12 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
   const [notice, setNotice] = useState<Notice>(null)
   const [prefixInput, setPrefixInput] = useState('')
   const [prefix, setPrefix] = useState('')
+  const [folderPrefix, setFolderPrefix] = useState('')
   const [offset, setOffset] = useState(0)
   const [refreshID, setRefreshID] = useState(0)
   const [showUpload, setShowUpload] = useState(false)
   const [showFolderUpload, setShowFolderUpload] = useState(false)
+  const [showCreateFolder, setShowCreateFolder] = useState(false)
   const [selectedObject, setSelectedObject] = useState<StoredObject | null>(null)
   const [versionsObject, setVersionsObject] = useState<StoredObject | null>(null)
   const [shareObject, setShareObject] = useState<StoredObject | null>(null)
@@ -42,6 +45,29 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
   const [multipartSessions, setMultipartSessions] = useState<SavedMultipartUpload[]>([])
   const [resumeUpload, setResumeUpload] = useState<SavedMultipartUpload | undefined>()
   const multipartKey = multipartStorageKey(session.user.id, bucket.id)
+  const objectQueryPrefix = `${folderPrefix}${prefix}`
+
+  const folderNames = useMemo(() => {
+    const names = new Set<string>()
+    for (const object of page?.objects ?? []) {
+      if (!object.key.startsWith(folderPrefix)) continue
+      const relativeKey = object.key.slice(folderPrefix.length)
+      if (!relativeKey) continue
+      const slashIndex = relativeKey.indexOf('/')
+      if (slashIndex >= 0) names.add(relativeKey.slice(0, slashIndex))
+    }
+    return [...names].sort((left, right) => left.localeCompare(right))
+  }, [folderPrefix, page?.objects])
+
+  const visibleObjects = useMemo(() => (page?.objects ?? []).filter((object) => {
+    if (!object.key.startsWith(folderPrefix)) return false
+    const relativeKey = object.key.slice(folderPrefix.length)
+    return relativeKey.length > 0 && !relativeKey.includes('/') && !object.key.endsWith('/')
+  }), [folderPrefix, page?.objects])
+
+  const emptyFolderMarker = folderPrefix && !prefix && offset === 0 && page && !page.has_more && page.objects.length === 1 && page.objects[0].key === folderPrefix
+    ? page.objects[0]
+    : null
 
   useEffect(() => {
     setMultipartSessions(readMultipartSessions(multipartKey))
@@ -63,7 +89,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
   useEffect(() => {
     let active = true
     setIsLoading(true)
-    getObjects(session.access_token, bucket.id, { limit: pageSize, offset, prefix })
+    getObjects(session.access_token, bucket.id, { limit: pageSize, offset, prefix: objectQueryPrefix })
       .then((result) => {
         if (!active) return
         if (result.objects.length === 0 && offset > 0) {
@@ -87,15 +113,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
     return () => {
       active = false
     }
-  }, [session.access_token, bucket.id, offset, prefix, refreshID, onSignOut])
-
-  useEffect(() => {
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [onClose])
+  }, [session.access_token, bucket.id, offset, objectQueryPrefix, refreshID, onSignOut])
 
   function handleRequestError(error: unknown) {
     expireSessionIfNeeded(error, onSignOut)
@@ -109,6 +127,44 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
     setPrefix(prefixInput)
     setOffset(0)
     setRefreshID((value) => value + 1)
+  }
+
+  function openFolder(name: string) {
+    setFolderPrefix(`${folderPrefix}${name}/`)
+    setPrefix('')
+    setPrefixInput('')
+    setOffset(0)
+    setRefreshID((value) => value + 1)
+  }
+
+  function navigateToPrefix(nextPrefix: string) {
+    setFolderPrefix(nextPrefix)
+    setPrefix('')
+    setPrefixInput('')
+    setOffset(0)
+    setRefreshID((value) => value + 1)
+  }
+
+  async function handleCreateFolder(name: string) {
+    const key = `${folderPrefix}${name}/`
+    if (key.includes('\0') || new TextEncoder().encode(key).length > 1024) {
+      throw new Error('Folder path must be at most 1024 UTF-8 bytes and cannot contain a null character.')
+    }
+    try {
+      const existing = await getObjects(session.access_token, bucket.id, { limit: 1, offset: 0, prefix: key })
+      if (existing.objects.length) throw new Error('A folder with this name already exists.')
+      const marker = new File([], name, { type: 'application/x-directory' })
+      await uploadObject(session.access_token, bucket.id, key, marker)
+      setShowCreateFolder(false)
+      setPrefix('')
+      setPrefixInput('')
+      setOffset(0)
+      setRefreshID((value) => value + 1)
+      setNotice({ tone: 'success', message: `Created folder "${name}".` })
+    } catch (error) {
+      if (error instanceof ApiError) handleRequestError(error)
+      throw error
+    }
   }
 
   async function handleDirectUpload(file: File, key: string, signal: AbortSignal) {
@@ -171,6 +227,11 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
     try {
       await deleteObject(session.access_token, objectToDelete.id)
       setNotice({ tone: 'success', message: `Deleted “${objectToDelete.key}”.` })
+      if (objectToDelete.key === folderPrefix && folderPrefix.endsWith('/')) {
+        const parentPath = folderPrefix.slice(0, -1)
+        const parentSeparator = parentPath.lastIndexOf('/')
+        setFolderPrefix(parentSeparator >= 0 ? parentPath.slice(0, parentSeparator + 1) : '')
+      }
       setObjectToDelete(null)
       setRefreshID((value) => value + 1)
     } catch (error) {
@@ -199,19 +260,12 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-[#102720]/55 p-0 backdrop-blur-sm sm:p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
+    <div className="overflow-hidden rounded-2xl border border-[#e1e9e3] bg-[#f4f7f5] shadow-[0_8px_28px_rgba(26,53,42,0.035)]">
       <section
-        role="dialog"
-        aria-modal="true"
         aria-labelledby="explorer-title"
-        className="mx-auto flex h-full w-full max-w-[1440px] flex-col overflow-hidden bg-[#f4f7f5] shadow-2xl sm:rounded-[26px]"
+        className="mx-auto flex min-h-[620px] w-full flex-col overflow-hidden"
       >
-        <header className="flex min-h-[76px] items-center justify-between border-b border-[#e1e9e3] bg-white px-4 sm:px-7">
+        <header className="flex flex-col gap-3 border-b border-[#e1e9e3] bg-white px-4 py-3 sm:min-h-[76px] sm:flex-row sm:items-center sm:justify-between sm:px-7 sm:py-0">
           <div className="flex min-w-0 items-center gap-3">
             <button type="button" onClick={onClose} className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[#63766c] transition hover:bg-[#f0f5f1] hover:text-[#183b2e]" aria-label="Back to buckets">
               <Icon name="arrow-left" className="size-4" />
@@ -226,7 +280,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
               <h1 id="explorer-title" className="truncate text-base font-semibold tracking-[-0.02em] text-[#1d382c] sm:text-lg">Object explorer</h1>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center justify-end gap-2 sm:justify-start">
             <button
               type="button"
               onClick={() => setRefreshID((value) => value + 1)}
@@ -236,6 +290,16 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
               title="Refresh objects"
             >
               <Icon name="refresh" className={`size-4 ${isLoading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreateFolder(true)}
+              title="Create a folder in this location"
+              aria-label="Create folder"
+              className="inline-flex size-10 items-center justify-center rounded-xl border border-[#e0e8e2] bg-white text-[#62766b] transition hover:border-[#b8d0c1] hover:text-[#167b62] sm:w-auto sm:gap-2 sm:px-3.5 sm:text-sm sm:font-semibold"
+            >
+              <Icon name="folder" className="size-4" />
+              <span className="hidden sm:inline">Create folder</span>
             </button>
             <button
               type="button"
@@ -266,28 +330,39 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
               <span className="hidden sm:inline">Upload object</span>
               <span className="sm:hidden">Upload</span>
             </button>
-            <button type="button" onClick={onClose} className="ml-1 hidden size-9 items-center justify-center rounded-lg text-[#819088] transition hover:bg-[#f2f5f3] hover:text-[#30483a] sm:flex" aria-label="Close explorer">
-              <Icon name="close" className="size-4" />
-            </button>
           </div>
         </header>
 
-        <main className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-7">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-7">
           <div className="mx-auto max-w-[1280px]">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
                 <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#81958a]">
-                  <Icon name="database" className="size-3.5 text-[#39836a]" />
-                  {bucket.access_mode} bucket
+                  <Icon name="folder" className="size-3.5 text-[#39836a]" />
+                  Bucket objects
                 </div>
-                <h2 className="break-all text-2xl font-semibold tracking-[-0.04em] text-[#1e3a2e] sm:text-[30px]">{bucket.name}</h2>
-                <p className="mt-1 text-sm text-[#819087]">Browse stored files, inspect integrity metadata, and manage object versions.</p>
+                <h2 className="break-all text-2xl font-semibold tracking-[-0.04em] text-[#1e3a2e] sm:text-[30px]">Objects</h2>
+                <p className="mt-1 text-sm text-[#819087]">Browse files and folders, inspect integrity metadata, and manage object versions.</p>
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-[#e0e9e2] bg-white px-3.5 py-2.5 text-xs text-[#75867d]">
                 <Icon name="shield" className="size-4 text-[#40866c]" />
                 <span>Replicas are checksum-verified by storage nodes</span>
               </div>
             </div>
+
+            <nav aria-label="Folder path" className="mt-5 flex flex-wrap items-center gap-1.5 text-xs">
+              <button type="button" onClick={() => navigateToPrefix('')} className={`rounded-md px-2 py-1.5 font-semibold transition hover:bg-white hover:text-[#167b62] ${folderPrefix ? 'text-[#718078]' : 'bg-white text-[#315844]'}`}>{bucket.name}</button>
+              {folderPrefix.split('/').filter(Boolean).map((segment, index, segments) => {
+                const targetPrefix = `${segments.slice(0, index + 1).join('/')}/`
+                const isCurrent = index === segments.length - 1
+                return (
+                  <span key={targetPrefix} className="inline-flex min-w-0 items-center gap-1.5">
+                    <Icon name="arrow-right" className="size-3 shrink-0 text-[#a1b0a7]" />
+                    <button type="button" onClick={() => navigateToPrefix(targetPrefix)} className={`max-w-48 truncate rounded-md px-2 py-1.5 font-semibold transition hover:bg-white hover:text-[#167b62] ${isCurrent ? 'bg-white text-[#315844]' : 'text-[#718078]'}`}>{segment}</button>
+                  </span>
+                )
+              })}
+            </nav>
 
             <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-[#e2eae4] bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
               <form onSubmit={submitPrefix} className="flex min-w-0 flex-1 gap-2">
@@ -304,7 +379,7 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
                 <button type="submit" className="h-10 rounded-xl border border-[#dce7df] px-4 text-xs font-semibold text-[#557263] transition hover:bg-[#f4f8f5] hover:text-[#167b62]">Filter</button>
               </form>
               <div className="flex items-center justify-between gap-3 text-xs text-[#8a9891] sm:justify-end">
-                <span>{page ? `${page.objects.length} object${page.objects.length === 1 ? '' : 's'} on this page` : 'Object listing'}</span>
+                <span>{page ? `${folderNames.length} folder${folderNames.length === 1 ? '' : 's'} and ${visibleObjects.length} file${visibleObjects.length === 1 ? '' : 's'} on this page` : 'Object listing'}</span>
                 {prefix && <button type="button" onClick={() => { setPrefix(''); setPrefixInput(''); setOffset(0); }} className="font-semibold text-[#167b62] hover:text-[#105e4b]">Clear filter</button>}
               </div>
             </div>
@@ -362,16 +437,20 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
 
             <div className="mt-5 overflow-hidden rounded-2xl border border-[#e2eae4] bg-white shadow-[0_8px_28px_rgba(26,53,42,0.035)]">
               <div className="hidden grid-cols-[minmax(220px,1.5fr)_minmax(150px,0.8fr)_110px_minmax(160px,1fr)_minmax(180px,auto)] gap-4 border-b border-[#edf1ee] bg-[#fbfcfb] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.13em] text-[#98a49e] lg:grid xl:px-6">
-                <span>Object key</span><span>Content type</span><span>Size</span><span>SHA-256 checksum</span><span className="text-right">Actions</span>
+                <span>Name</span><span>Type</span><span>Size</span><span>SHA-256 checksum</span><span className="text-right">Actions</span>
               </div>
               {isLoading ? (
                 <ObjectLoading />
-              ) : page?.objects.length ? (
+              ) : folderNames.length || visibleObjects.length ? (
                 <div className="divide-y divide-[#edf1ee]">
-                  {page.objects.map((object) => (
+                  {folderNames.map((name) => (
+                    <FolderRow key={`${folderPrefix}${name}/`} name={name} onOpen={() => openFolder(name)} />
+                  ))}
+                  {visibleObjects.map((object) => (
                     <ObjectRow
                       key={object.id}
                       object={object}
+                      displayKey={object.key.slice(folderPrefix.length)}
                       downloading={downloadProgress?.objectID === object.id}
                       deleting={deletingID === object.id}
                       onMetadata={() => setSelectedObject(object)}
@@ -387,14 +466,18 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
               ) : (
                 <div className="px-6 py-16 text-center sm:py-20">
                   <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[#eaf4ed] text-[#37866b]"><Icon name="file" className="size-6" /></span>
-                  <h3 className="mt-4 text-sm font-semibold text-[#34483e]">{prefix ? 'No objects match this prefix' : 'This bucket is empty'}</h3>
-                  <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-[#8b9992]">Upload a file to store it as a checksummed object. Large files are sent from the browser without JSON encoding.</p>
+                  <h3 className="mt-4 text-sm font-semibold text-[#34483e]">{prefix ? 'No objects match this prefix' : folderPrefix ? 'This folder is empty' : 'This bucket is empty'}</h3>
+                  <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-[#8b9992]">Upload files or create a folder to organize objects in this location.</p>
+                  <button type="button" onClick={() => setShowCreateFolder(true)} className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-[#e5f2ea] px-4 text-sm font-semibold text-[#167b62] transition hover:bg-[#d9ecdf]">
+                    <Icon name="folder" className="size-4" /> Create a folder
+                  </button>
                   <button type="button" onClick={() => { setResumeUpload(undefined); setShowUpload(true) }} className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-[#e5f2ea] px-4 text-sm font-semibold text-[#167b62] transition hover:bg-[#d9ecdf]">
                     <Icon name="upload" className="size-4" /> Upload an object
                   </button>
                   <button type="button" onClick={() => setShowFolderUpload(true)} className="ml-2 mt-4 inline-flex h-10 items-center gap-2 rounded-lg border border-[#dce7df] bg-white px-4 text-sm font-semibold text-[#557263] transition hover:border-[#b8d0c1] hover:text-[#167b62]">
                     <Icon name="folder" className="size-4" /> Upload a folder
                   </button>
+                  {emptyFolderMarker && <button type="button" onClick={() => { setDeleteError(''); setObjectToDelete(emptyFolderMarker) }} className="ml-2 mt-4 inline-flex h-10 items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-700 transition hover:bg-rose-50"><Icon name="trash" className="size-4" /> Delete empty folder</button>}
                 </div>
               )}
             </div>
@@ -412,11 +495,12 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
               </div>
             </div>
           </div>
-        </main>
+        </div>
       </section>
 
-      {showUpload && <MultipartUploadDialog key={resumeUpload?.upload_id ?? 'new'} token={session.access_token} bucket={bucket} existingSession={resumeUpload} onDirectUpload={handleDirectUpload} onSession={saveMultipartSession} onAbortSession={handleAbortMultipart} onComplete={handleUploadComplete} onFailure={handleRequestError} onClose={() => { setShowUpload(false); setResumeUpload(undefined) }} />}
-      {showFolderUpload && <FolderUploadDialog token={session.access_token} bucket={bucket} savedSessions={multipartSessions} onDirectUpload={handleDirectUpload} onSession={saveMultipartSession} onMultipartComplete={forgetMultipartSession} onFailure={handleRequestError} onFinished={handleFolderUploadFinished} onClose={handleFolderUploadClosed} />}
+      {showCreateFolder && <CreateFolderDialog onClose={() => setShowCreateFolder(false)} onCreate={handleCreateFolder} />}
+      {showUpload && <MultipartUploadDialog key={resumeUpload?.upload_id ?? 'new'} token={session.access_token} bucket={bucket} initialKeyPrefix={folderPrefix} existingSession={resumeUpload} onDirectUpload={handleDirectUpload} onSession={saveMultipartSession} onAbortSession={handleAbortMultipart} onComplete={handleUploadComplete} onFailure={handleRequestError} onClose={() => { setShowUpload(false); setResumeUpload(undefined) }} />}
+      {showFolderUpload && <FolderUploadDialog token={session.access_token} bucket={bucket} initialPrefix={folderPrefix} savedSessions={multipartSessions} onDirectUpload={handleDirectUpload} onSession={saveMultipartSession} onMultipartComplete={forgetMultipartSession} onFailure={handleRequestError} onFinished={handleFolderUploadFinished} onClose={handleFolderUploadClosed} />}
       {selectedObject && <MetadataDialog token={session.access_token} object={selectedObject} onClose={() => setSelectedObject(null)} onUnauthorized={onSignOut} />}
       {versionsObject && <VersionHistoryDialog key={versionsObject.id} token={session.access_token} bucketID={bucket.id} object={versionsObject} canShare={bucket.access_mode !== 'private'} onClose={() => setVersionsObject(null)} onShare={(version) => { setVersionsObject(null); setShareObject(version) }} onUnauthorized={onSignOut} />}
       {shareObject && <ShareDialog key={shareObject.id} token={session.access_token} object={shareObject} onClose={() => setShareObject(null)} onUnauthorized={onSignOut} />}
@@ -426,8 +510,29 @@ export default function ExplorerPage({ bucket, session, onClose, onSignOut }: Ex
   )
 }
 
+function FolderRow({ name, onOpen }: { name: string; onOpen: () => void }) {
+  return (
+    <div className="grid gap-3 px-4 py-4 transition hover:bg-[#fbfdfb] sm:px-5 lg:grid-cols-[minmax(220px,1.5fr)_minmax(150px,0.8fr)_110px_minmax(160px,1fr)_minmax(180px,auto)] lg:items-center lg:gap-4 xl:px-6">
+      <button type="button" onClick={onOpen} className="group flex min-w-0 items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#167b62]">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#eaf4ed] text-[#37866b]"><Icon name="folder" className="size-4" /></span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-semibold text-[#2b4035] transition group-hover:text-[#167b62]">{name}</span>
+          <span className="mt-1 block text-[11px] text-[#9aa69f]">Open folder</span>
+        </span>
+      </button>
+      <div className="flex items-center justify-between gap-3 text-xs text-[#75867d] lg:block"><span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#a1aca6] lg:hidden">Type</span><span>Folder</span></div>
+      <div className="flex items-center justify-between text-xs text-[#67786f] lg:block"><span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#a1aca6] lg:hidden">Size</span><span>--</span></div>
+      <div className="hidden min-w-0 items-center text-xs text-[#9aa69f] lg:flex">Folder prefix</div>
+      <div className="flex items-center justify-end border-t border-[#f0f3f0] pt-2 lg:border-0 lg:pt-0">
+        <button type="button" onClick={onOpen} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold text-[#39836a] transition hover:bg-[#eef5ef] hover:text-[#167b62]">Open <Icon name="arrow-right" className="size-3.5" /></button>
+      </div>
+    </div>
+  )
+}
+
 function ObjectRow({
   object,
+  displayKey,
   downloading,
   deleting,
   onMetadata,
@@ -439,6 +544,7 @@ function ObjectRow({
   onDelete,
 }: {
   object: StoredObject
+  displayKey: string
   downloading: boolean
   deleting: boolean
   onMetadata: () => void
@@ -454,7 +560,7 @@ function ObjectRow({
       <div className="flex min-w-0 items-start gap-3">
         <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#eef5ef] text-[#48856d]"><Icon name="file" className="size-4" /></span>
         <div className="min-w-0">
-          <button type="button" onClick={onMetadata} className="max-w-full break-all text-left text-sm font-semibold text-[#2b4035] hover:text-[#167b62]">{object.key}</button>
+          <button type="button" onClick={onMetadata} className="max-w-full break-all text-left text-sm font-semibold text-[#2b4035] hover:text-[#167b62]">{displayKey}</button>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#9aa69f]">
             <span>Updated {formatDateTime(object.updated_at)} · version {object.version}</span>
             <button type="button" onClick={onVersions} className="font-semibold text-[#39836a] hover:text-[#167b62]">History</button>
