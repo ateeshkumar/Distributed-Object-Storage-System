@@ -396,3 +396,10 @@ The user requested a fully Docker-based, open-source deployment that can start f
 - Added a GitHub Actions workflow to publish amd64/arm64 GHCR images on main and v* tags, with BuildKit cache, provenance, and SBOM metadata.
 - Added .env.docker.example, docs/CONTAINER_DEPLOYMENT.md, Docker build ignores, and an MIT LICENSE; linked the no-clone flow from the root and component READMEs.
 - The GHCR workflow has not been run from GitHub in this workspace. The repository maintainer must push the workflow and make each newly created GHCR package public before anonymous pulls can work. No image build or tests were run locally.
+
+## Fix Docker build workflow Dockerfile paths (2026-12-08)
+
+The user shared a failed GitHub Actions Docker build record reporting `failed to read dockerfile: open Dockerfile: no such file or directory`.
+
+- Updated the workflow to use workspace-relative Dockerfile paths: `Backend/Dockerfile` for the API and storage-node builds, and `Frontend/Dockerfile` for the frontend build. Each build context remains scoped to its service directory.
+- The workflow was not run locally; the next GitHub Actions run will confirm the path fix.

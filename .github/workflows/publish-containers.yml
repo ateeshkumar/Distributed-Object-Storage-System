@@ -47,7 +47,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: Backend
-          file: Dockerfile
+          file: Backend/Dockerfile
           build-args: APP=api
           platforms: linux/amd64,linux/arm64
           push: true
@@ -73,7 +73,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: Backend
-          file: Dockerfile
+          file: Backend/Dockerfile
           build-args: APP=storage-node
           platforms: linux/amd64,linux/arm64
           push: true
@@ -99,7 +99,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: Frontend
-          file: Dockerfile
+          file: Frontend/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.frontend-meta.outputs.tags }}
