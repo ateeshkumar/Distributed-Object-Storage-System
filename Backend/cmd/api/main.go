@@ -9,9 +9,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
+	"Backend/internal/accesspolicy"
 	"Backend/internal/auth"
 	"Backend/internal/bucket"
 	"Backend/internal/config"
@@ -84,6 +86,7 @@ func run() error {
 	router.Use(transfer.RestoreTokenPath)
 	router.Use(middleware.Recoverer)
 	router.Use(metrics.Middleware)
+	router.Use(apiCORSMiddleware(cfg.APIAllowedOrigins))
 
 	router.Get("/api/v1/health", healthHandler)
 	router.Get("/api/v1/ready", readinessHandler(dbPool))
@@ -138,6 +141,55 @@ func run() error {
 		}
 	}
 	return nil
+}
+
+// apiCORSMiddleware enables the separately hosted browser console to call the
+// owner and authenticated API routes. Public reads, share links, and signed
+// transfers keep their resource-specific CORS policies.
+func apiCORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
+	allowed := make(map[string]struct{}, len(allowedOrigins))
+	for _, origin := range allowedOrigins {
+		allowed[origin] = struct{}{}
+	}
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			path := r.URL.Path
+			if isResourceCorsPath(path) {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			origin := r.Header.Get("Origin")
+			normalizedOrigin, err := accesspolicy.NormalizeOrigin(origin)
+			if _, ok := allowed[normalizedOrigin]; err != nil || !ok {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			w.Header().Add("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type, Range, X-Bucket-Token, X-Checksum-SHA256")
+			w.Header().Set("Access-Control-Expose-Headers", "Accept-Ranges, Content-Length, Content-Range, ETag, X-Checksum-SHA256, X-Object-Id")
+			w.Header().Set("Access-Control-Max-Age", "600")
+
+			if r.Method == http.MethodOptions && strings.HasPrefix(path, "/api/v1/") {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func isResourceCorsPath(path string) bool {
+	for _, prefix := range []string{"/api/v1/access", "/api/v1/shared", "/api/v1/transfers"} {
+		if path == prefix || strings.HasPrefix(path, prefix+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func maintenanceLoop(ctx context.Context, dbPool *pgxpool.Pool, storageService *storage.Service) {

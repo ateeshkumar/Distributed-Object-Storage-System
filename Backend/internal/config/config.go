@@ -7,6 +7,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"Backend/internal/accesspolicy"
 )
 
 type API struct {
@@ -15,6 +17,7 @@ type API struct {
 	JWTSecret                       string
 	WebAuthnRPID                    string
 	WebAuthnOrigin                  string
+	APIAllowedOrigins               []string
 	InternalToken                   string
 	StorageTempDir                  string
 	MaxObjectBytes                  int64
@@ -29,12 +32,21 @@ type API struct {
 }
 
 func LoadAPI() (API, error) {
+	var apiAllowedOrigins []string
+	if rawOrigins := strings.TrimSpace(os.Getenv("API_ALLOWED_ORIGINS")); rawOrigins != "" {
+		var err error
+		apiAllowedOrigins, err = accesspolicy.NormalizeOrigins(strings.Split(rawOrigins, ","))
+		if err != nil {
+			return API{}, fmt.Errorf("API_ALLOWED_ORIGINS: %w", err)
+		}
+	}
 	cfg := API{
 		Port:                  value("PORT", "8080"),
 		DatabaseURL:           strings.TrimSpace(os.Getenv("DATABASE_URL")),
 		JWTSecret:             strings.TrimSpace(os.Getenv("JWT_SECRET")),
 		WebAuthnRPID:          value("WEBAUTHN_RP_ID", "localhost"),
 		WebAuthnOrigin:        value("WEBAUTHN_ORIGIN", "http://localhost:5173"),
+		APIAllowedOrigins:     apiAllowedOrigins,
 		InternalToken:         strings.TrimSpace(os.Getenv("INTERNAL_TOKEN")),
 		StorageTempDir:        value("STORAGE_TEMP_DIR", os.TempDir()),
 		TransferSigningSecret: strings.TrimSpace(os.Getenv("TRANSFER_SIGNING_SECRET")),

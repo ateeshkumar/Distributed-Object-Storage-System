@@ -14,6 +14,24 @@ GitHub creates personal-account packages as private by default. Once a package i
 
 Until the workflow has published the images and they are public, anonymous `docker compose pull` will not work. Publishing the packages requires a push to the GitHub repository by its maintainer.
 
+The GitHub repository is currently private. To make the source genuinely open source and let the no-clone commands below download the Compose and environment files anonymously, the repository itself also needs public visibility. Package visibility and repository visibility are separate settings. Change repository visibility in **Settings → General → Danger Zone → Change repository visibility**. If you keep the packages private, sign in with a GitHub personal access token (classic) that has `read:packages` before pulling:
+
+```powershell
+docker login ghcr.io --username ateeshkumar
+docker pull ghcr.io/ateeshkumar/distributed-object-storage-system-frontend:latest
+```
+
+Enter the token at Docker's password prompt; do not put it in a command or commit it to `.env`.
+
+The GitHub repository is currently private. To make the source genuinely open source and let the no-clone commands below download the Compose and environment files anonymously, the repository itself also needs public visibility. Package visibility and repository visibility are separate settings. Change repository visibility in **Settings → General → Danger Zone → Change repository visibility**. If you keep the packages private, sign in with a GitHub personal access token (classic) that has `read:packages` before pulling:
+
+```powershell
+docker login ghcr.io --username ateeshkumar
+docker pull ghcr.io/ateeshkumar/distributed-object-storage-system-frontend:latest
+```
+
+Enter the token at Docker's password prompt; do not put it in a command or commit it to `.env`.
+
 ## Start without cloning the repository
 
 Install Docker Engine or Docker Desktop with the Compose plugin. Make an empty directory and download only the Compose file and example environment file.

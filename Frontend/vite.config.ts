@@ -10,6 +10,9 @@ export default defineConfig(({ mode }) => {
   const apiPort = env.API_PORT || '28080'
 
   return {
+    // GitHub Pages serves this repository from a path below the host root.
+    // Locally and in the Docker image the app stays at `/`.
+    base: process.env.VITE_BASE_PATH || '/',
     devtools: {
       // Remove this `apply` property to enable devtools for build as well
       apply: 'serve',

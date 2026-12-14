@@ -39,6 +39,7 @@ The end-to-end Compose setup is the supported local run path. For Go development
 | `DATABASE_URL` | required | PostgreSQL connection URL |
 | `JWT_SECRET` | required, at least 32 bytes | HS256 access-token signing key |
 | `INTERNAL_TOKEN` | required, at least 32 bytes | Authenticates storage-node calls and heartbeats |
+| `API_ALLOWED_ORIGINS` | empty | Comma-separated exact browser origins allowed to call the API from another site |
 | `WEBAUTHN_RP_ID` | `localhost` | WebAuthn relying-party host/domain |
 | `WEBAUTHN_ORIGIN` | `http://localhost:5173` | Exact browser origin allowed for passkey ceremonies |
 | `MAX_OBJECT_BYTES` | `10737418240` | Maximum object size (10 GiB) |
@@ -53,6 +54,8 @@ The end-to-end Compose setup is the supported local run path. For Go development
 | `STORAGE_TEMP_DIR` | OS temporary directory | Bounded per-chunk staging area for API uploads |
 
 Storage nodes use `NODE_ID`, `NODE_NAME`, `NODE_URL`, `DATA_DIR`, `NODE_CAPACITY_BYTES`, `MAX_CHUNK_BYTES`, `API_HEARTBEAT_URL`, and `INTERNAL_TOKEN`. Heartbeats become stale after 30 seconds. The default Compose stack sets the node capacity to 100 GiB per node and retains bytes in separate named volumes.
+
+When the frontend is hosted on a different domain, set `API_ALLOWED_ORIGINS` to the exact frontend origin (scheme and host, without a path), for example `https://ateeshkumar.github.io`. Also set `WEBAUTHN_ORIGIN` to that same origin and `WEBAUTHN_RP_ID` to its host (`ateeshkumar.github.io`) if passkey sign-in is enabled. Keep each bucket's own `allowed_origins` policy configured separately for public/protected reads and signed transfers.
 
 ## API routes
 

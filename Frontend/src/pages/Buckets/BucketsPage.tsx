@@ -16,9 +16,17 @@ type BucketTab = 'objects' | 'settings'
 type BucketRoute = { bucketID: string | null; tab: BucketTab }
 
 function readBucketRoute(): BucketRoute {
-  const segments = window.location.pathname.split('/').filter(Boolean)
+  const basePath = import.meta.env.BASE_URL
+  const pathname = window.location.pathname.startsWith(basePath)
+    ? window.location.pathname.slice(basePath.length)
+    : window.location.pathname.replace(/^\/+/, '')
+  const segments = pathname.split('/').filter(Boolean)
   if (segments[0] !== 'buckets' || !segments[1]) return { bucketID: null, tab: 'objects' }
   return { bucketID: decodeURIComponent(segments[1]), tab: segments[2] === 'settings' ? 'settings' : 'objects' }
+}
+
+function appPath(path: string) {
+  return `${import.meta.env.BASE_URL}${path.replace(/^\/+/, '')}`
 }
 
 interface BucketsPageProps {
@@ -55,17 +63,17 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
 
   function openBucket(bucket: Bucket, tab: BucketTab = 'objects') {
     const id = encodeURIComponent(bucket.id)
-    navigate(`/buckets/${id}${tab === 'settings' ? '/settings' : ''}`, { bucketID: bucket.id, tab })
+    navigate(appPath(`/buckets/${id}${tab === 'settings' ? '/settings' : ''}`), { bucketID: bucket.id, tab })
   }
 
   function openBucketTab(tab: BucketTab) {
     if (!route.bucketID) return
     const id = encodeURIComponent(route.bucketID)
-    navigate(`/buckets/${id}${tab === 'settings' ? '/settings' : ''}`, { bucketID: route.bucketID, tab })
+    navigate(appPath(`/buckets/${id}${tab === 'settings' ? '/settings' : ''}`), { bucketID: route.bucketID, tab })
   }
 
   function returnToBuckets() {
-    window.history.replaceState({}, '', '/buckets')
+    window.history.replaceState({}, '', appPath('/buckets'))
     setRoute({ bucketID: null, tab: 'objects' })
   }
 

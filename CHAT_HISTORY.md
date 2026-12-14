@@ -403,3 +403,21 @@ The user shared a failed GitHub Actions Docker build record reporting `failed to
 
 - Updated the workflow to use workspace-relative Dockerfile paths: `Backend/Dockerfile` for the API and storage-node builds, and `Frontend/Dockerfile` for the frontend build. Each build context remains scoped to its service directory.
 - The workflow was not run locally; the next GitHub Actions run will confirm the path fix.
+
+## Diagnose unauthorized GHCR pull (2026-12-08)
+
+The user reported `docker pull ghcr.io/ateeshkumar/distributed-object-storage-system-frontend:sha-4a910eb` returning `unauthorized`.
+
+- Checked GitHub Actions run `48091161344` for commit `4a910eb`; the workflow succeeded and all API, storage-node, and frontend image build/push steps passed.
+- The GitHub repository is private, so the GHCR packages are not available to anonymous pulls by default. Explained that package visibility must be changed separately from repository visibility, and that anonymous no-clone downloads of the Compose files also require the repository to be public.
+- Updated `docs/CONTAINER_DEPLOYMENT.md` with this distinction and the private-package `docker login` alternative. No registry visibility setting was changed.
+
+## GitHub Pages frontend hosting (2026-12-14)
+
+The user asked to set up GitHub hosting for the ObjectStore app.
+
+- Added a GitHub Actions Pages workflow to build and publish the Vite frontend from `main`, with the configured Pages base path and SPA refresh fallback for bucket subpages.
+- Updated Vite asset paths and bucket navigation to work under the repository project-site prefix as well as at `/` for local/Docker hosting.
+- Added exact-origin API CORS configuration for browser-hosted frontend deployments and passed it through the root Compose stack. Public/protected reads and signed transfers continue to use their existing bucket-specific origin policy.
+- Added `docs/GITHUB_PAGES.md` with repository setup, frontend API URL variable, backend CORS/WebAuthn configuration, custom-domain notes, and hosting boundaries. Linked it from the root README.
+- Deployment requires selecting **Settings → Pages → Source → GitHub Actions**, setting the `VITE_API_URL` repository variable, and providing a separately hosted HTTPS backend. Pages availability for this repository depends on its visibility and GitHub plan. No remote settings were changed and no workflow run/build/tests were performed.
