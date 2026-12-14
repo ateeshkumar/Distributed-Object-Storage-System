@@ -21,6 +21,10 @@ ObjectStore is a learning project for building an S3-inspired distributed object
 
 The backend API and storage-node executable are built from [Backend/Dockerfile](Backend/Dockerfile); the frontend image builds the React app and serves it through unprivileged Nginx. The [container workflow](.github/workflows/publish-containers.yml) publishes multi-platform images to GHCR. To publish only the static console, follow the [GitHub Pages frontend deployment](docs/GITHUB_PAGES.md). See [Container Deployment](docs/CONTAINER_DEPLOYMENT.md) for the no-clone setup, [Backend/README.md](Backend/README.md) for backend configuration and routes, and [Frontend/README.md](Frontend/README.md) for the frontend source map. `CHAT_HISTORY.md` records implementation decisions and handoff notes.
 
+## Open-source contributions
+
+The repository is MIT-licensed. Contributions use GitHub issues and pull requests; read [CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md), [Support](SUPPORT.md), and [Security Policy](SECURITY.md) first. The [Open Source Maintainer Guide](docs/OPEN_SOURCE_MAINTAINER_GUIDE.md) covers branch rules and maintainer setup. Pull requests run backend Go checks and frontend lint/build checks through GitHub Actions.
+
 For external application integrations, start with the [Developer Integration Guide](docs/DEVELOPER_INTEGRATION_GUIDE.md), then use the [v1 API contract](docs/API_CONTRACT.md) as the exact endpoint reference and the [integration roadmap](docs/APP_INTEGRATION_ROADMAP.md) for future work. Trusted backend app credentials and short-lived signed download/upload URLs are available; SDKs and signed multipart transfers remain future work. The API is S3-inspired and does not implement the AWS S3 protocol.
 
 ## Prerequisites

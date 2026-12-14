@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: API and application integration guide
+    url: https://github.com/ateeshkumar/Distributed-Object-Storage-System/blob/main/docs/DEVELOPER_INTEGRATION_GUIDE.md
+    about: Review API authentication, URLs, permissions, transfers, and examples.
+  - name: Security reporting policy
+    url: https://github.com/ateeshkumar/Distributed-Object-Storage-System/blob/main/SECURITY.md
+    about: Report security vulnerabilities privately; do not open a public issue.

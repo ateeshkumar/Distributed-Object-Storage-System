@@ -1,0 +1,42 @@
+name: Bug report
+description: Report a reproducible problem in ObjectStore.
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please remove passwords, tokens, signed URLs, private object names, and personal data from all examples and logs.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: 1. Start the services... 2. Open a bucket... 3. Upload an object...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ObjectStore version or commit
+      placeholder: main branch commit, release tag, or image tag
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include OS, browser, Docker, Go, or Node versions as relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs or screenshots
+      description: Remove credentials, signed URLs, private object names, and personal information before posting.
+      render: text

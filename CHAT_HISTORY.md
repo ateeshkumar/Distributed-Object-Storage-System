@@ -429,3 +429,13 @@ The user shared an Actions failure where `actions/configure-pages` returned `Htt
 - Removed the `configure-pages` API lookup from the build job so building the frontend does not require an existing Pages site.
 - The default Vite base path now derives from the repository name. Set the Actions variable `VITE_BASE_PATH=/` when deploying on a custom domain.
 - Deployment still requires the one-time setting **Settings → Pages → Build and deployment → Source → GitHub Actions**. No remote settings were changed and no workflow was run.
+
+## Open-source contribution readiness (2026-12-14)
+
+The user asked to make the repository open source and establish contribution policies and maintainer/team conditions.
+
+- Checked GitHub repository metadata: `ateeshkumar/Distributed-Object-Storage-System` is already public, MIT-licensed, and has Issues and pull requests enabled. Its owner is a personal account; GitHub Teams are not available there. The repository has no rulesets configured.
+- Added contributor, conduct, security, and support policies; structured bug/feature issue forms; a pull-request template; CODEOWNERS for `@ateeshkumar`; Dependabot schedules; and pull-request CI for Go tests/build and frontend lint/build.
+- Added a maintainer guide with recommended `main` rules, required CI checks, private vulnerability reporting setup, and the later organization-team migration path. Linked the policies from README.
+- Removed the default Jekyll Pages starter from the working tree because the app uses the Vite Pages workflow. `.git` is read-only in this workspace, so the previously staged Jekyll addition could not be removed from the Git index; run `git add -A` before committing to stage its deletion.
+- The connected GitHub tools can read repository metadata but cannot change rulesets or security settings. The maintainer guide records the required Settings steps. No repository visibility change was needed because the remote repository was already public.
