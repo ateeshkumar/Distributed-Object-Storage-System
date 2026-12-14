@@ -421,3 +421,11 @@ The user asked to set up GitHub hosting for the ObjectStore app.
 - Added exact-origin API CORS configuration for browser-hosted frontend deployments and passed it through the root Compose stack. Public/protected reads and signed transfers continue to use their existing bucket-specific origin policy.
 - Added `docs/GITHUB_PAGES.md` with repository setup, frontend API URL variable, backend CORS/WebAuthn configuration, custom-domain notes, and hosting boundaries. Linked it from the root README.
 - Deployment requires selecting **Settings → Pages → Source → GitHub Actions**, setting the `VITE_API_URL` repository variable, and providing a separately hosted HTTPS backend. Pages availability for this repository depends on its visibility and GitHub plan. No remote settings were changed and no workflow run/build/tests were performed.
+
+## Fix GitHub Pages workflow when Pages is not enabled (2026-12-14)
+
+The user shared an Actions failure where `actions/configure-pages` returned `HttpError: Not Found` because GitHub Pages was not enabled for the repository.
+
+- Removed the `configure-pages` API lookup from the build job so building the frontend does not require an existing Pages site.
+- The default Vite base path now derives from the repository name. Set the Actions variable `VITE_BASE_PATH=/` when deploying on a custom domain.
+- Deployment still requires the one-time setting **Settings → Pages → Build and deployment → Source → GitHub Actions**. No remote settings were changed and no workflow was run.

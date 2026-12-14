@@ -9,7 +9,7 @@ The `Deploy frontend to GitHub Pages` workflow builds the React/Vite console and
 3. In **Settings → Secrets and variables → Actions → Variables**, add `VITE_API_URL` with the public API origin, for example `https://api.example.com`. Use only the origin/prefix, without `/api/v1`; the frontend adds API paths itself. This is a public build-time URL, so do not put secrets in it.
 4. Open **Actions → Deploy frontend to GitHub Pages** and run the workflow, or push a frontend change to `main`.
 
-For the current repository, the default project-site URL is `https://ateeshkumar.github.io/Distributed-Object-Storage-System/`. The workflow reads the configured Pages base path, so direct reloads of bucket pages work. If you later connect a custom domain, configure it in **Settings → Pages**; the workflow uses the domain's base path automatically.
+For the current repository, the default project-site URL is `https://ateeshkumar.github.io/Distributed-Object-Storage-System/`. The workflow uses the repository name as the default base path, so direct reloads of bucket pages work. If you later connect a custom domain, add the Actions variable `VITE_BASE_PATH` with value `/` so asset and route URLs use the domain root.
 
 GitHub Pages is available for public repositories on GitHub Free. Pages for private repositories requires a supported paid plan. If this repository is still private on GitHub Free, make it public or use a plan that supports private-repository Pages before enabling deployment.
 
@@ -38,7 +38,7 @@ WEBAUTHN_ORIGIN=https://console.example.com
 WEBAUTHN_RP_ID=console.example.com
 ```
 
-The Pages workflow obtains the site's base path from GitHub, so no frontend code change is needed. Keep the API and Pages origins on HTTPS in production. Configure HTTPS and DNS for the custom domain in GitHub Pages settings.
+Set the Actions variable `VITE_BASE_PATH` to `/` for a custom domain. Keep the API and Pages origins on HTTPS in production. Configure HTTPS and DNS for the custom domain in GitHub Pages settings.
 
 ## Scope and limitations
 

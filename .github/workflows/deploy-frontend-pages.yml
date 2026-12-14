@@ -20,16 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pages: read
-    outputs:
-      base_path: ${{ steps.pages.outputs.base_path }}
     steps:
       - name: Check out source
         uses: actions/checkout@v6
-
-      - name: Read GitHub Pages settings
-        id: pages
-        uses: actions/configure-pages@v5
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
@@ -46,7 +39,7 @@ jobs:
         working-directory: Frontend
         env:
           VITE_API_URL: ${{ vars.VITE_API_URL }}
-          VITE_BASE_PATH: ${{ format('{0}/', steps.pages.outputs.base_path) }}
+          VITE_BASE_PATH: ${{ vars.VITE_BASE_PATH || format('/{0}/', github.event.repository.name) }}
         run: npm run build
 
       - name: Keep client-side routes working on refresh
