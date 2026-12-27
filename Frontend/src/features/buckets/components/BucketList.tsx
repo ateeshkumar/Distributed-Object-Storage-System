@@ -1,13 +1,25 @@
+import { useState } from 'react'
 import type { Bucket } from '../../../api/types'
 import { Icon } from '../../../components/ui/Icon'
 import { formatBytes, formatDate } from '../../../utils/format'
 
 export function BucketRow({ bucket, onDelete, onOpen, onAccess }: { bucket: Bucket; onDelete: () => void; onOpen: () => void; onAccess: () => void }) {
+  const [copiedID, setCopiedID] = useState(false)
   const accessTone = bucket.access_mode === 'public'
     ? 'bg-amber-50 text-amber-800'
     : bucket.access_mode === 'protected'
       ? 'bg-blue-50 text-blue-800'
       : 'bg-[#f0f4f1] text-[#63766b]'
+
+  async function copyBucketID() {
+    try {
+      await navigator.clipboard.writeText(bucket.id)
+      setCopiedID(true)
+      window.setTimeout(() => setCopiedID(false), 1600)
+    } catch {
+      setCopiedID(false)
+    }
+  }
 
   return (
     <div className="grid gap-3 px-4 py-4 transition hover:bg-[#fbfdfb] sm:px-6 md:grid-cols-[minmax(240px,1.6fr)_minmax(130px,0.8fr)_minmax(145px,0.9fr)_minmax(130px,0.8fr)_84px] md:items-center md:gap-4">
@@ -32,7 +44,10 @@ export function BucketRow({ bucket, onDelete, onOpen, onAccess }: { bucket: Buck
       <div className="hidden text-xs text-[#718078] md:block">{formatDate(bucket.created_at)}</div>
       <div className="flex items-center justify-between text-xs text-[#89968f] md:block">
         <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#a1aca6] md:hidden">ID</span>
-        <code className="rounded-md bg-[#f3f6f3] px-2 py-1 font-mono text-[11px] text-[#718078]">{bucket.id.slice(0, 8)}...</code>
+        <button type="button" onClick={() => void copyBucketID()} aria-label={`${copiedID ? 'Copied' : 'Copy'} full ID for ${bucket.name}`} title={copiedID ? 'Copied' : 'Copy bucket ID'} className="inline-flex max-w-full items-start gap-1.5 rounded-md bg-[#f3f6f3] px-2 py-1 text-left transition hover:bg-[#eaf2ec] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#167b62]">
+          <code className="break-all font-mono text-[10px] leading-4 text-[#5c7165]">{bucket.id}</code>
+          <Icon name={copiedID ? 'check' : 'copy'} className="mt-0.5 size-3.5 shrink-0 text-[#718078]" />
+        </button>
       </div>
       <div className="ml-auto flex items-center gap-1 md:ml-0">
         <button

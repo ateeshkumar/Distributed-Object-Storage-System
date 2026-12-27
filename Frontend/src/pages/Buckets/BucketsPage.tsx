@@ -10,6 +10,7 @@ import { CreateBucketDialog, DeleteBucketDialog } from '../../features/buckets/c
 import BucketDetailPage from './BucketDetailPage'
 import { connectionLabel, errorMessage, expireSessionIfNeeded, formatBytes } from '../../utils/format'
 import type { ConnectionState } from '../../utils/format'
+import { DeveloperQuickstart } from '../../features/developer/DeveloperQuickstart'
 
 type Notice = { tone: 'success' | 'error'; message: string } | null
 type BucketTab = 'objects' | 'settings'
@@ -189,7 +190,7 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
         <Brand light />
 
         <div className="mt-12 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-100/45">
-          Workspace
+          Storage
         </div>
         <nav className="mt-3 space-y-1" aria-label="Main navigation">
           <div className="flex items-center gap-3 rounded-xl bg-white/10 px-3 py-3 text-sm font-semibold text-white ring-1 ring-inset ring-white/5">
@@ -202,16 +203,16 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
         </nav>
 
         <div className="mt-8 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-100/45">
-          Manage
+          Operations
         </div>
         <nav className="mt-3 space-y-1" aria-label="Workspace settings">
           <button type="button" onClick={() => setShowNodes(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium text-emerald-50/70 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-emerald-300">
             <Icon name="database" className="size-[18px] text-emerald-200/70" />
-            Storage health
+            Cluster health
           </button>
           <button type="button" onClick={() => setShowPasskeys(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium text-emerald-50/70 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-emerald-300">
             <Icon name="fingerprint" className="size-[18px] text-emerald-200/70" />
-            Security settings
+            Passkeys
           </button>
         </nav>
 
@@ -305,13 +306,13 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
               <div>
                 <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#d9e7de] bg-white/70 px-3 py-1.5 text-[11px] font-semibold tracking-wide text-[#527365]">
                   <Icon name="spark" className="size-3.5 text-[#16866c]" />
-                  YOUR STORAGE WORKSPACE
+                  DEVELOPER CONSOLE
                 </div>
                 <h1 className="text-[32px] font-semibold tracking-[-0.04em] text-[#18342a] sm:text-[38px]">
-                  Buckets
+                  Build on your storage
                 </h1>
                 <p className="mt-2 max-w-xl text-sm leading-6 text-[#74837c]">
-                  Organize your objects into secure, private containers.
+                  Manage object buckets, issue scoped credentials, and connect your services to the HTTP API.
                 </p>
               </div>
               <button
@@ -346,6 +347,13 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
                 detail={`${protectedBucketCount} protected · ${privateBucketCount} private`}
                 tone="sand"
               />
+            </div>
+
+            <div className="mt-5">
+              <DeveloperQuickstart connection={connection} hasBucket={buckets.length > 0} onCreateCredential={() => {
+                if (buckets[0]) openBucket(buckets[0], 'settings')
+                else setShowCreate(true)
+              }} />
             </div>
 
             <div className="mt-9 flex flex-col gap-4 border-b border-[#e3eae5] pb-4 sm:flex-row sm:items-center sm:justify-between">

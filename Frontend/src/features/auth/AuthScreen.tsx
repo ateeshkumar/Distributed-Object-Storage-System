@@ -3,7 +3,6 @@ import type { FormEvent } from 'react'
 import { beginPasskeyLogin, finishPasskeyLogin, login, register } from '../../api/client'
 import type { AuthSession } from '../../api/types'
 import { Brand } from '../../components/layout/Brand'
-import { DecorativeBucket } from '../../components/layout/DecorativeBucket'
 import { Icon } from '../../components/ui/Icon'
 import { errorMessage } from '../../utils/format'
 import { passkeysAvailable, serializePasskeyCredential, toRequestOptions } from './webauthn'
@@ -80,33 +79,27 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         <div className="relative z-10 mx-auto my-auto w-full max-w-[540px] py-16">
           <div className="mb-6 flex w-fit items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5 text-[11px] font-medium text-emerald-50/75">
             <span className="size-1.5 rounded-full bg-emerald-300" />
-            SIMPLE OBJECT STORAGE
+            STORAGE API FOR APPLICATIONS
           </div>
           <h1 className="max-w-xl text-[50px] font-semibold leading-[1.08] tracking-[-0.055em] text-white xl:text-[58px]">
-            Keep every object in its place.
+            Object storage that fits your stack.
           </h1>
           <p className="mt-5 max-w-md text-base leading-7 text-emerald-50/65">
-            Create a clear home for your files with private buckets and a storage workspace built to grow with you.
+            Versioned objects, scoped credentials, and resumable transfers behind a straightforward HTTP API.
           </p>
 
-          <div className="relative mt-12 rounded-[28px] border border-white/10 bg-[#17372d]/80 p-5 shadow-[0_30px_80px_rgba(0,0,0,0.22)] backdrop-blur sm:p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold text-white">Your storage, organized</p>
-                <p className="mt-1 text-[11px] text-emerald-50/45">A private workspace for your data</p>
-              </div>
-              <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-300/10 text-emerald-200">
-                <Icon name="shield" className="size-[18px]" />
-              </span>
+          <div className="relative mt-12 overflow-hidden rounded-[22px] border border-white/10 bg-[#142f29]/85 shadow-[0_30px_80px_rgba(0,0,0,0.22)] backdrop-blur sm:p-1">
+            <div className="flex items-center gap-2 border-b border-white/[0.07] px-4 py-3 text-[10px] font-medium text-emerald-50/55">
+              <span className="size-2 rounded-full bg-[#e78b83]" />
+              <span className="size-2 rounded-full bg-[#e6c477]" />
+              <span className="size-2 rounded-full bg-[#80c9a2]" />
+              <span className="ml-2 font-mono">list-objects.sh</span>
             </div>
-            <div className="mt-5 space-y-2.5" aria-hidden="true">
-              <DecorativeBucket name="media-library" size="2.4 GB" progress="w-[72%]" />
-              <DecorativeBucket name="project-archives" size="1.1 GB" progress="w-[44%]" />
-              <DecorativeBucket name="backups" size="640 MB" progress="w-[28%]" />
+            <pre className="overflow-x-auto px-4 py-4 text-[11px] leading-6 text-emerald-50/80"><code>{`curl "$OBJECTSTORE_API_BASE_URL/api/v1/buckets/$OBJECTSTORE_BUCKET_ID/objects" \\
+  -H "Authorization: Bearer $OBJECTSTORE_APP_CREDENTIAL"`}</code></pre>
+            <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-white/[0.07] px-4 py-3 text-[10px] text-emerald-50/55">
+              <span>REST API</span><span>Scoped access</span><span>SHA-256 checksums</span>
             </div>
-            <p className="mt-4 text-[10px] leading-4 text-emerald-50/35">
-              Illustration only â€” object upload and usage tracking are coming next.
-            </p>
           </div>
         </div>
 
