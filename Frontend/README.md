@@ -1,4 +1,4 @@
-# ObjectStore frontend
+# ShardNest frontend
 
 The storage console uses React, TypeScript, Vite, and Tailwind CSS v4. It supports account registration and password or device-passkey login, private bucket management, a storage-node health/capacity view, and a bucket object explorer with file/folder upload, resumable multipart uploads, downloads, metadata, SHA-256 checksums, and deletion.
 

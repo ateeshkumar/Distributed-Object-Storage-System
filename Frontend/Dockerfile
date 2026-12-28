@@ -11,7 +11,7 @@ ENV VITE_API_URL=${VITE_API_URL}
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:alpine AS runtime
-LABEL org.opencontainers.image.title="ObjectStore frontend" \
+LABEL org.opencontainers.image.title="ShardNest frontend" \
       org.opencontainers.image.licenses="MIT"
 
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf

@@ -1,24 +1,26 @@
-# ObjectStore Developer Integration Guide
+# ShardNest Developer Integration Guide
 
-This guide shows how to connect a website or service to ObjectStore, construct API URLs, choose credentials, transfer bytes, and extend the API implementation. It uses the current `/api/v1` contract. For the complete route table, limits, and response fields, see [API_CONTRACT.md](API_CONTRACT.md).
+This guide shows how to connect a website or service to ShardNest, construct API URLs, choose credentials, transfer bytes, and extend the API implementation. It uses the current `/api/v1` contract. For the complete route table, limits, and response fields, see [API_CONTRACT.md](API_CONTRACT.md).
 
-ObjectStore has an S3-inspired object model, but it does **not** implement the AWS S3 wire protocol. Use the HTTP endpoints documented here; AWS SDKs and AWS signing rules do not apply.
+ShardNest has an S3-inspired object model, but it does **not** implement the AWS S3 wire protocol. Use the HTTP endpoints documented here; AWS SDKs and AWS signing rules do not apply.
 
 ## 1. Choose the right integration path
 
 | Need | Use | Keep the credential where? |
 | --- | --- | --- |
-| Manage buckets, access settings, credentials, and owner data | User session token | ObjectStore console or a trusted server. Do not ship an owner token in a public website. |
+| Manage buckets, access settings, credentials, and owner data | User session token | ShardNest console or a trusted server. Do not ship an owner token in a public website. |
 | Let a trusted service list, write, read, or delete in one bucket | App credential with the required actions | Trusted server environment or secret manager only. |
 | Let a browser upload or download one object | Short-lived signed transfer URL requested by your server | The long-lived app credential stays on your server; the browser gets only the short-lived URL. |
 | Publish read-only data | Public bucket route or an explicit share link | No credential for public data; share links are bearer secrets. |
 | Give a private website read-only access | Protected bucket read token | Treat the token as a bearer secret. Keep it behind your server if it must not be visible to browser users. |
 
-An app credential grants one bucket and selected actions. It does not restrict object-key prefixes. If your product has per-user folders or tenants, your own backend must validate which keys each signed-in user may access before asking ObjectStore for a transfer URL.
+An app credential grants one bucket and selected actions. It does not restrict object-key prefixes. If your product has per-user folders or tenants, your own backend must validate which keys each signed-in user may access before asking ShardNest for a transfer URL.
 
 ## 2. Base URL and URL construction
 
 All public integration endpoints start with `/api/v1`. The local Compose API base is `http://localhost:28080`; deployed integrations should use HTTPS. Set `PUBLIC_API_BASE_URL` to the externally reachable API origin or reverse-proxy prefix so issued absolute transfer URLs point to the correct host. The console's optional `VITE_API_URL` is a public frontend setting, not a place for secrets.
+
+Existing deployment and integration environment variables retain their `OBJECTSTORE_` names for compatibility.
 
 Construct paths and query strings with URL APIs. Object keys are case-sensitive and must be 1–1,024 UTF-8 bytes with no NUL character. Encode keys as query parameters; do not concatenate an unescaped key into a URL.
 
@@ -83,7 +85,7 @@ const response = await fetch(listURL, {
     Accept: 'application/json',
   },
 })
-if (!response.ok) throw new Error(`ObjectStore list failed: ${response.status}`)
+if (!response.ok) throw new Error(`ShardNest list failed: ${response.status}`)
 const page = await response.json() as {
   objects: Array<{ id: string; key: string; version: number; size_bytes: number; checksum_sha256: string }>
   limit: number
@@ -111,7 +113,7 @@ const response = await fetch(uploadURL, {
   },
   body: fileBytes, // raw bytes; use a streaming request for large server-side files
 })
-if (!response.ok) throw new Error(`ObjectStore upload failed: ${response.status}`)
+if (!response.ok) throw new Error(`ShardNest upload failed: ${response.status}`)
 const object = await response.json() as { id: string; key: string; version: number; checksum_sha256: string }
 ```
 
@@ -125,17 +127,17 @@ Downloads return bytes, not JSON. They include `X-Checksum-SHA256`, `ETag`, `Con
 
 ## 5. Browser uploads and downloads with signed URLs
 
-Use this pattern when the browser should transfer bytes directly to ObjectStore without receiving an app credential:
+Use this pattern when the browser should transfer bytes directly to ShardNest without receiving an app credential:
 
 1. The signed-in browser asks **your backend** to start an upload or download.
-2. Your backend authenticates the application user, checks their bucket/key permissions, and requests a signed URL from ObjectStore using its server-side app credential.
+2. Your backend authenticates the application user, checks their bucket/key permissions, and requests a signed URL from ShardNest using its server-side app credential.
 3. Your backend returns the short-lived transfer details to the browser with `Cache-Control: no-store`.
 4. The browser sends bytes to the signed URL. It does not send the app credential or owner token to that URL.
 
 ### Backend: request an upload URL
 
 ```ts
-async function createObjectStoreUploadURL(input: {
+async function createShardNestUploadURL(input: {
   key: string
   size: number
   contentType: string
@@ -172,7 +174,7 @@ An optional `checksum_sha256` can bind the URL to a known lowercase SHA-256 dige
 
 ### Browser: upload the selected file
 
-Your backend might expose an application route such as `POST /api/uploads/sign`. That route should validate the user's session, allowed bucket, key prefix, file size, and content type before calling `createObjectStoreUploadURL` above. Return the signed response with `Cache-Control: no-store`.
+Your backend might expose an application route such as `POST /api/uploads/sign`. That route should validate the user's session, allowed bucket, key prefix, file size, and content type before calling `createShardNestUploadURL` above. Return the signed response with `Cache-Control: no-store`.
 
 ```ts
 async function uploadFile(file: File, key: string) {
@@ -287,7 +289,7 @@ JSON errors have the shape `{"error":"description"}`. Preserve the HTTP status; 
 
 Retry safe reads and transient `503` responses with backoff. A signed PUT is single-use, so request a fresh URL before retrying. Avoid automatically replaying direct uploads if the client cannot tell whether the server accepted the previous request; use object metadata/listing or a fresh upload strategy to determine state.
 
-## 9. Extend the ObjectStore frontend/backend
+## 9. Extend the ShardNest frontend/backend
 
 The repository implementation follows the same contract:
 

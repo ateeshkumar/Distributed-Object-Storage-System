@@ -1,6 +1,6 @@
 # Support
 
-ObjectStore is an open-source learning project maintained on a best-effort basis. It does not provide a production support SLA.
+ShardNest is an open-source learning project maintained on a best-effort basis. It does not provide a production support SLA.
 
 - For reproducible bugs, open a GitHub issue using the bug report form.
 - For proposed behavior or features, use the feature request form. For larger changes, discuss scope before starting implementation.

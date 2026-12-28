@@ -9,7 +9,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/objectstore ./cmd/${APP}
 
 FROM alpine:3.24
-LABEL org.opencontainers.image.title="ObjectStore backend" \
+LABEL org.opencontainers.image.title="ShardNest backend" \
       org.opencontainers.image.licenses="MIT"
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S -g 10001 objectstore \

@@ -1,6 +1,6 @@
 # Performance and range-download measurements
 
-This document gives a repeatable way to measure direct uploads and range downloads against a running ObjectStore stack. It contains a procedure and a results template; no throughput or latency numbers are claimed because no benchmark was run for this checkout.
+This document gives a repeatable way to measure direct uploads and range downloads against a running ShardNest stack. It contains a procedure and a results template; no throughput or latency numbers are claimed because no benchmark was run for this checkout.
 
 ## What is measured
 
@@ -30,7 +30,7 @@ Set these values to an existing test account's token and bucket. Create the data
 $baseUrl = "http://127.0.0.1:28080"
 $accessToken = "<test-account-access-token>"
 $bucketId = "<test-bucket-id>"
-$filePath = Join-Path $env:TEMP "objectstore-bench-128MiB.bin"
+$filePath = Join-Path $env:TEMP "shardnest-bench-128MiB.bin"
 $stream = [System.IO.File]::Create($filePath)
 $stream.SetLength(128MB)
 $stream.Dispose()
@@ -41,7 +41,7 @@ Time a direct upload and keep the returned object ID for download cases:
 ```powershell
 $objectKey = "bench/$([guid]::NewGuid()).bin"
 $escapedKey = [uri]::EscapeDataString($objectKey)
-$responsePath = Join-Path $env:TEMP "objectstore-bench-response.json"
+$responsePath = Join-Path $env:TEMP "shardnest-bench-response.json"
 $timing = curl.exe -sS -o $responsePath -w "status=%{http_code} seconds=%{time_total} bytes=%{size_upload}" `
   -X POST `
   -H "Authorization: Bearer $accessToken" `

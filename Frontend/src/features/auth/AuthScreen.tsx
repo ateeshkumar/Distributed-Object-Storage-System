@@ -104,7 +104,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         </div>
 
         <div className="relative z-10 flex items-center justify-between text-[11px] text-emerald-50/35">
-          <span>ObjectStore</span>
+          <span>ShardNest</span>
           <span>Private by design</span>
         </div>
       </section>
@@ -121,7 +121,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             {isRegister ? 'Create your workspace' : 'Welcome back'}
           </p>
           <h2 className="mt-2 text-[32px] font-semibold tracking-[-0.045em] text-[#17342a]">
-            {isRegister ? 'Start storing with care.' : 'Sign in to ObjectStore.'}
+            {isRegister ? 'Start storing with care.' : 'Sign in to ShardNest.'}
           </h2>
           <p className="mt-2 text-sm leading-6 text-[#7e8c85]">
             {isRegister ? 'Create an account to manage your private buckets.' : 'Enter your account details to open your storage workspace.'}

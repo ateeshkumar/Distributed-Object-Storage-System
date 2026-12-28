@@ -1,6 +1,6 @@
-# Run ObjectStore from Docker images
+# Run ShardNest from Docker images
 
-This guide runs the complete ObjectStore stack from published images. You do not need Go, Node.js, a source checkout, or a local build. Docker Compose downloads and starts the frontend, API, PostgreSQL, and three storage nodes.
+This guide runs the complete ShardNest stack from published images. You do not need Go, Node.js, a source checkout, or a local build. Docker Compose downloads and starts the frontend, API, PostgreSQL, and three storage nodes.
 
 ## Before the first image pull
 
@@ -39,8 +39,8 @@ Install Docker Engine or Docker Desktop with the Compose plugin. Make an empty d
 ### Windows PowerShell
 
 ```powershell
-New-Item -ItemType Directory -Force objectstore | Out-Null
-Set-Location objectstore
+New-Item -ItemType Directory -Force shardnest | Out-Null
+Set-Location shardnest
 curl.exe -fsSLo docker-compose.images.yml https://raw.githubusercontent.com/ateeshkumar/Distributed-Object-Storage-System/main/docker-compose.images.yml
 curl.exe -fsSLo .env https://raw.githubusercontent.com/ateeshkumar/Distributed-Object-Storage-System/main/.env.docker.example
 docker compose -f docker-compose.images.yml pull
@@ -51,7 +51,7 @@ docker compose -f docker-compose.images.yml ps
 ### Linux or macOS
 
 ```sh
-mkdir objectstore && cd objectstore
+mkdir shardnest && cd shardnest
 curl -fsSLo docker-compose.images.yml https://raw.githubusercontent.com/ateeshkumar/Distributed-Object-Storage-System/main/docker-compose.images.yml
 curl -fsSLo .env https://raw.githubusercontent.com/ateeshkumar/Distributed-Object-Storage-System/main/.env.docker.example
 docker compose -f docker-compose.images.yml pull

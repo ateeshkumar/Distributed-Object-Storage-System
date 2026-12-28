@@ -1,6 +1,6 @@
 # Code of Conduct
 
-ObjectStore aims to be a respectful, welcoming project for people with different backgrounds and levels of experience. This code applies to project spaces, including issues, pull requests, code reviews, and project-related events.
+ShardNest aims to be a respectful, welcoming project for people with different backgrounds and levels of experience. This code applies to project spaces, including issues, pull requests, code reviews, and project-related events.
 
 ## Expected behavior
 

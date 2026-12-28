@@ -1,4 +1,4 @@
-# ObjectStore backend
+# ShardNest backend
 
 The backend is a Go API plus a separate storage-node executable. PostgreSQL stores ownership, bucket/object/version metadata, upload sessions, chunk manifests, node heartbeats, and replica state. Storage nodes keep the chunk bytes on persistent local-disk volumes.
 

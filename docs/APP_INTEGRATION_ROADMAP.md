@@ -2,7 +2,7 @@
 
 ## Goal
 
-Let another website or application use ObjectStore as its object-storage backend through a stable, documented API and client libraries. Keep private buckets as the default and make credentials limited, revocable, and safe to use from the right kind of client.
+Let another website or application use ShardNest as its object-storage backend through a stable, documented API and client libraries. Keep private buckets as the default and make credentials limited, revocable, and safe to use from the right kind of client.
 
 This roadmap targets S3-inspired storage behavior through this project's API. It does not assume AWS S3 wire-protocol compatibility.
 
@@ -43,9 +43,9 @@ This roadmap targets S3-inspired storage behavior through this project's API. It
 - Bind the signature to the HTTP method, bucket, key, optional version, expiry, and relevant content constraints such as size, content type, or checksum.
 - Support download first, then direct upload. Keep expiration short and configurable within a small server-enforced maximum.
 - Make signatures replay-safe where practical; never place long-lived app credentials in a URL.
-- For browser uploads, the frontend asks its trusted backend for a signed URL. The browser sends bytes to ObjectStore using that URL.
+- For browser uploads, the frontend asks its trusted backend for a signed URL. The browser sends bytes to ShardNest using that URL.
 
-**Acceptance:** A browser can upload or download one authorized object without receiving the app's long-lived secret or an ObjectStore user session token. Expired, modified, wrong-method, or wrong-key URLs fail.
+**Acceptance:** A browser can upload or download one authorized object without receiving the app's long-lived secret or a ShardNest user session token. Expired, modified, wrong-method, or wrong-key URLs fail.
 
 **Status: complete for version-bound downloads and one-use direct uploads.** Multipart part URLs remain in phase 4.
 
@@ -65,7 +65,7 @@ This roadmap targets S3-inspired storage behavior through this project's API. It
 - Provide minimal examples for a website with its own backend, a server-side worker, and a browser-only public-read bucket.
 - Publish installation, configuration, error handling, retry, checksum, range, and version examples.
 
-**Acceptance:** A clean sample app can integrate from the documentation without copying ObjectStore's internal code.
+**Acceptance:** A clean sample app can integrate from the documentation without copying ShardNest's internal code.
 
 ### 6. Complete browser-origin and deployment guidance
 

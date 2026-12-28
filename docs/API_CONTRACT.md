@@ -1,4 +1,4 @@
-# ObjectStore integration API contract
+# ShardNest integration API contract
 
 **Contract version:** HTTP API `/api/v1`
 
@@ -6,7 +6,7 @@
 
 The paginated object and multipart JSON shapes are represented by backend response DTOs and mirrored in the frontend TypeScript API types. The frontend API client exposes owner operations, public/protected and share-link reads, byte ranges, and signed transfer flows.
 
-ObjectStore exposes its own S3-inspired HTTP API. It is not AWS S3 wire-protocol compatible, so AWS SDKs and S3 signing conventions are not supported by this contract. The default local API base URL is `http://localhost:28080`; deployments should use HTTPS.
+ShardNest exposes its own S3-inspired HTTP API. It is not AWS S3 wire-protocol compatible, so AWS SDKs and S3 signing conventions are not supported by this contract. The default local API base URL is `http://localhost:28080`; deployments should use HTTPS.
 
 ## Compatibility rules
 
@@ -89,7 +89,7 @@ URL issuance returns `201 Created`, `Cache-Control: no-store`, and a JSON object
 
 The URL signature binds HTTP method, bucket, key, expiry, and selected version for downloads. Download tokens can be reused until expiry. Upload tokens additionally bind each supplied content constraint and are atomically marked used before the body is accepted, preventing replay or concurrent duplicate versions. A failed upload attempt consumes its URL; the trusted backend should issue a fresh URL for retry. The server verifies actual body size and SHA-256 before publishing an upload when those constraints were supplied. Signed URL tokens are bearer capabilities; the API redacts them from request logs, and clients must keep them out of analytics and referrer data.
 
-When a browser uses a signed URL, it sends the bytes directly to ObjectStore without an `Authorization` header. CORS uses the bucket's configured `allowed_origins`; an empty list permits any origin. Upload preflight allows `Content-Type` and `X-Checksum-SHA256`; download preflight allows `Range`. The browser must request a new upload URL through its trusted backend after a failed one-use PUT.
+When a browser uses a signed URL, it sends the bytes directly to ShardNest without an `Authorization` header. CORS uses the bucket's configured `allowed_origins`; an empty list permits any origin. Upload preflight allows `Content-Type` and `X-Checksum-SHA256`; download preflight allows `Range`. The browser must request a new upload URL through its trusted backend after a failed one-use PUT.
 
 ## Bucket access modes and public reads
 
@@ -239,7 +239,7 @@ Successful mutations use `201 Created` for new objects, sessions, parts, and sha
 ## Integration guidance
 
 - A website's browser code may use public reads. For protected reads, keep the bucket token behind a trusted backend when it must remain secret; CORS cannot hide a token embedded in JavaScript.
-- Use the owner user token only from a trusted backend or the ObjectStore console. Do not ship it in a public browser app.
+- Use the owner user token only from a trusted backend or the ShardNest console. Do not ship it in a public browser app.
 - Trusted backend services can use app credentials to request scoped signed transfer URLs. Their browser clients can then upload or download without receiving a long-lived app secret; never place that secret in browser code. See the [integration roadmap](APP_INTEGRATION_ROADMAP.md).
 - Treat share URLs and bucket read tokens as bearer secrets, use HTTPS in deployment, and revoke them when no longer needed.
 

@@ -92,7 +92,7 @@ export function PasskeySettings({ token, onClose }: PasskeySettingsProps) {
 
         <div className="mt-6 rounded-xl border border-[#dfeae2] bg-[#f8fbf9] p-4">
           <p className="text-xs font-semibold text-[#365447]">Biometric privacy</p>
-          <p className="mt-1 text-xs leading-5 text-[#7d8c84]">Your face or fingerprint is checked by your device. ObjectStore stores only a public key and never receives biometric data.</p>
+          <p className="mt-1 text-xs leading-5 text-[#7d8c84]">Your face or fingerprint is checked by your device. ShardNest stores only a public key and never receives biometric data.</p>
         </div>
 
         {(error || notice) && (

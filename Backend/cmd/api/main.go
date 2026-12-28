@@ -48,7 +48,7 @@ func run() error {
 		return err
 	}
 	webAuthn, err := wa.New(&wa.Config{
-		RPDisplayName: "ObjectStore",
+		RPDisplayName: "ShardNest",
 		RPID:          cfg.WebAuthnRPID,
 		RPOrigins:     []string{cfg.WebAuthnOrigin},
 		AuthenticatorSelection: protocol.AuthenticatorSelection{

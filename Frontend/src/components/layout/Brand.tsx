@@ -7,7 +7,7 @@ export function Brand({ light = false, compact = false }: { light?: boolean; com
           <path d="m4.5 7.8 7.5 4.4 7.5-4.4M12 12.2V21M8 5.3l8 4.5" />
         </svg>
       </span>
-      {!compact && <span className={`text-[15px] font-bold tracking-[-0.035em] ${light ? 'text-white' : 'text-[#1c382c]'}`}>ObjectStore</span>}
+      {!compact && <span className={`text-[15px] font-bold tracking-[-0.035em] ${light ? 'text-white' : 'text-[#1c382c]'}`}>ShardNest</span>}
     </div>
   )
 }
