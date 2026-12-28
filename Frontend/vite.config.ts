@@ -19,6 +19,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [react(), tailwindcss()],
     server: {
+      allowedHosts: ['.localhost'],
       proxy: {
         '/api': {
           target: `http://localhost:${apiPort}`,

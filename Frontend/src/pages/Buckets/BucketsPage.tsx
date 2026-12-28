@@ -11,6 +11,7 @@ import BucketDetailPage from './BucketDetailPage'
 import { connectionLabel, errorMessage, expireSessionIfNeeded, formatBytes } from '../../utils/format'
 import type { ConnectionState } from '../../utils/format'
 import { DeveloperQuickstart } from '../../features/developer/DeveloperQuickstart'
+import { getDocsHref } from '../Docs/DocumentationPage'
 
 type Notice = { tone: 'success' | 'error'; message: string } | null
 type BucketTab = 'objects' | 'settings'
@@ -216,6 +217,14 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
           </button>
         </nav>
 
+        <div className="mt-8 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-100/45">Developer</div>
+        <nav className="mt-3 space-y-1" aria-label="Developer resources">
+          <a href={getDocsHref()} target="_blank" rel="noreferrer" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium text-emerald-50/70 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-emerald-300">
+            <Icon name="file" className="size-[18px] text-emerald-200/70" />
+            API documentation
+          </a>
+        </nav>
+
         <div className="mt-auto rounded-2xl border border-white/10 bg-white/[0.045] p-4">
           <div className="flex items-center gap-2 text-xs font-semibold text-emerald-50/80">
             <span className={`size-2 rounded-full ${connection === 'ready' ? 'bg-emerald-400' : connection === 'offline' ? 'bg-rose-400' : 'animate-pulse bg-amber-300'}`} />
@@ -257,6 +266,9 @@ function BucketsPage({ session, onSignOut }: BucketsPageProps) {
               Storage <span className="mx-2 text-[#bcc7c0]">/</span> <span className="text-[#52645c]">Buckets</span>
             </div>
             <div className="ml-auto flex items-center gap-3">
+              <a href={getDocsHref()} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#dfe7e1] bg-white px-2.5 text-xs font-semibold text-[#486256] transition hover:border-[#a9c9b4] hover:text-[#167b62] lg:hidden">
+                <Icon name="file" className="size-3.5" /> Docs
+              </a>
               <button
                 type="button"
                 onClick={() => setShowNodes(true)}

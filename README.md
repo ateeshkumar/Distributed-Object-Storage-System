@@ -2,6 +2,8 @@
 
 ShardNest is a learning project for building an S3-inspired distributed object storage system. It has a React + TypeScript storage console styled with Tailwind CSS and a Go REST API backed by PostgreSQL, with separate local-disk storage nodes for replicated object chunks.
 
+The developer guide is available from the console sidebar and at `/docs`. Local development also serves it at `http://doc.localhost:5173`; on a custom domain, route `doc.<domain>` to the frontend service. The guide indexes all 45 registered `/api/v1` method/path operations and walks through authentication, object transfer, versioning, multipart uploads, and deployment.
+
 > **Current status:** The backend includes registration/login, owner-scoped buckets, one-bucket app credentials with action checks, expiry/revocation/rotation/audit/limits, short-lived signed download and one-use upload URLs, versioned objects, streamed uploads/downloads, byte ranges, resumable multipart uploads, SHA-256 chunk validation, authenticated storage-node heartbeats, capacity-aware replica placement, background repair, and metrics. The Tailwind frontend supports bucket and app-credential management, object browsing, folder upload with preserved relative paths, node health/capacity/placement reporting, binary and resumable multipart uploads, downloads, metadata, checksums, prefix filtering, and deletion. The published-image Compose stack starts the frontend, API, PostgreSQL, and three storage nodes.
 
 ## Project layout
